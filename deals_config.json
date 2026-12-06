@@ -1,6 +1,6 @@
 {
   "searches": ["price mistake", "price error", "pricing error", "glitch", "PM"],
-  "max_age_hours": 24,
+  "max_age_hours": 1,
   "min_thumbs": -5,
   "ping_thumbs": 25,
   "max_posts_per_run": 8,
