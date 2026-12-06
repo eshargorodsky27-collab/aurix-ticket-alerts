@@ -1,0 +1,40 @@
+name: Ticket alerts
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 minutes (GitHub may delay a few minutes)
+  workflow_dispatch: {}      # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write            # needed to save state.json (prevents duplicate posts)
+
+concurrency:
+  group: ticket-alerts
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check presales and post to Discord
+        env:
+          TM_API_KEY: ${{ secrets.TM_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_ROLE_ID: ${{ secrets.DISCORD_ROLE_ID }}
+        run: python3 alerts.py
+
+      - name: Save state
+        run: |
+          if ! git diff --quiet state.json; then
+            git config user.name "aurix-bot"
+            git config user.email "aurix-bot@users.noreply.github.com"
+            git add state.json
+            git commit -m "update alert state [skip ci]"
+            git push
+          fi
