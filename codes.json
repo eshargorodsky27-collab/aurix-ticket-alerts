@@ -1,0 +1,22 @@
+{
+  "_note": "Matched against the presale's name (case-insensitive, partial). Put real codes under 'codes' as you get them (e.g. from artist emails / fan clubs). 'how_to' is the fallback access hint.",
+  "codes": {
+  },
+  "how_to": {
+    "citi": "Citi cardmember presale: enter the first 6 digits of a Citi card at checkout.",
+    "amex": "American Express presale: pay with an Amex card.",
+    "american express": "American Express presale: pay with an Amex card.",
+    "capital one": "Capital One presale: pay with a Capital One card.",
+    "chase": "Chase presale: pay with a Chase card.",
+    "verizon": "Verizon Access: sign in with a Verizon account at the presale page.",
+    "spotify": "Spotify presale: code is emailed to top listeners. Check your inbox the night before.",
+    "live nation": "Live Nation presale: shared code is usually shown on the event page or Live Nation's socials the morning of.",
+    "ticketmaster": "Ticketmaster presale: shared code is usually shown on the event page the morning of.",
+    "verified fan": "Verified Fan: you must have registered beforehand. Code arrives by text if selected.",
+    "artist": "Artist presale: code comes from the artist's newsletter or fan club signup.",
+    "fan club": "Fan club presale: join the fan club to get the code.",
+    "venue": "Venue presale: sign up for the venue's email list; code is emailed.",
+    "season ticket": "Season ticket holder presale: account access only.",
+    "team": "Team presale: sign up for the team's email list; code is emailed."
+  }
+}

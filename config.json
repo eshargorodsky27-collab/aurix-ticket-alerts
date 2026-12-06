@@ -1,0 +1,9 @@
+{
+  "countries": ["US"],
+  "segments": ["Music", "Sports"],
+  "max_pages": 5,
+  "announce_hours": 72,
+  "reminder_minutes": 30,
+  "min_score": 2,
+  "always_post_watchlist": true
+}
