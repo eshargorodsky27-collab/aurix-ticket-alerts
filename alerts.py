@@ -280,7 +280,8 @@ def main():
     else:
         key = os.environ.get("TM_API_KEY")
         if not key:
-            sys.exit("TM_API_KEY is not set")
+            print("[skip] TM_API_KEY is not set yet - skipping presale check")
+            return
         events = fetch_events(key, cfg)
     print(f"[info] {len(events)} events with upcoming on-sales")
 
@@ -320,7 +321,8 @@ def main():
     webhook = os.environ.get("DISCORD_WEBHOOK_URL")
     role_id = os.environ.get("DISCORD_ROLE_ID") or None
     if not args.dry_run and not webhook:
-        sys.exit("DISCORD_WEBHOOK_URL is not set")
+        print("[skip] DISCORD_WEBHOOK_URL is not set")
+        return
 
     for _, kind, embed, hot in to_post:
         content = None

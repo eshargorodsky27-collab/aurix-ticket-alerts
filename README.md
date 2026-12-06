@@ -70,3 +70,15 @@ Test locally without posting:
 ```
 TM_API_KEY=yourkey python3 alerts.py --dry-run
 ```
+
+## Price errors (Slickdeals)
+
+`deals.py` checks Slickdeals' public search feeds every run for posts reported as a
+price mistake, pricing error or glitch, and posts them to #price-errors.
+
+- Secret `PRICE_ERRORS_WEBHOOK_URL`: the #price-errors channel webhook (required).
+- Secret `PRICE_ERRORS_ROLE_ID`: optional role to ping when a post has 25+ thumbs.
+- `deals_config.json`: searches, max age (24h), ping threshold, and an `exclude`
+  list of words to skip (e.g. `"steam"` to drop video-game codes).
+- `deals_state.json`: remembers what was posted so nothing repeats.
+- Test without posting: `python3 deals.py --dry-run`

@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""
+Aurix price-error alerts (Slickdeals).
+
+Reads Slickdeals' public RSS search feeds, keeps only posts that are
+reported as a price mistake / pricing error / glitch, and posts them to a
+Discord channel through a webhook. Already-posted deals are remembered in
+deals_state.json so nothing is posted twice.
+
+Environment:
+  PRICE_ERRORS_WEBHOOK_URL  Discord webhook for #price-errors (required)
+  PRICE_ERRORS_ROLE_ID      optional role to ping on big errors
+
+Usage:
+  python3 deals.py            # normal run
+  python3 deals.py --dry-run  # print what would be posted, post nothing
+"""
+import argparse
+import html
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+
+UA = "Mozilla/5.0 (compatible; AurixDealsBot/1.0)"
+
+DEFAULT_CFG = {
+    "searches": ["price mistake", "price error", "pricing error", "glitch", "PM"],
+    "max_age_hours": 24,
+    "min_thumbs": -5,
+    "ping_thumbs": 25,
+    "max_posts_per_run": 8,
+    "exclude": [],
+}
+
+# Phrases that mean "this is a price error", not just a good sale.
+STRONG = re.compile(
+    r"price\s*(mistake|error|mizsteak|mistak|glitch)"
+    r"|pricing\s*(error|mistake|glitch)"
+    r"|\b(app|site|checkout|promo|coupon|cart|stacking)\s+glitch"
+    r"|glitch(ed)?\s+(price|deal|pricing)"
+    r"|[\(\[]\s*(ymmv\s*[,/]?\s*)?(possible\s+)?pm\s*[\)\]]"
+    r"|\bpossible\s+pm\b|\bpm\s*\?|\bYMMV\s+PM\b",
+    re.I,
+)
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def tag(block, name):
+    m = re.search(rf"<{name}[^>]*>(.*?)</{name}>", block, re.S)
+    if not m:
+        return ""
+    v = m.group(1).strip()
+    if v.startswith("<![CDATA["):
+        v = v[9:-3]
+    return v.strip()
+
+
+def strip_html(s):
+    s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = re.sub(r"\[[a-z0-9.\-]+\.(com|net|org|co)\]", "", s)  # "[amazon.com]"
+    return re.sub(r"[ \t]+", " ", s).strip()
+
+
+def parse_feed(xml):
+    items = []
+    for block in re.findall(r"<item>(.*?)</item>", xml, re.S):
+        content = tag(block, "content:encoded")
+        guid = tag(block, "guid") or tag(block, "link")
+        score = re.search(r"Thumb Score:\s*([+-]?\d+)", content)
+        img = re.search(r'<img src="([^"]+)"', content)
+        store = re.search(r'data-store-slug="([^"]+)"', content)
+        try:
+            when = parsedate_to_datetime(tag(block, "pubDate"))
+        except (TypeError, ValueError):
+            when = None
+        link = html.unescape(tag(block, "link")).split("?")[0]
+        items.append({
+            "id": re.sub(r"\D", "", guid) or guid,
+            "title": html.unescape(tag(block, "title")),
+            "link": link,
+            "desc": strip_html(tag(block, "description")),
+            "score": int(score.group(1)) if score else 0,
+            "image": img.group(1) if img else None,
+            "store": store.group(1).replace("-", " ").title() if store else None,
+            "when": when,
+        })
+    return items
+
+
+def search_url(q):
+    return "https://slickdeals.net/newsearch.php?" + urllib.parse.urlencode(
+        {"q": q, "searcharea": "deals", "searchin": "first", "rss": 1})
+
+
+def price_in(title):
+    m = re.search(r"\$\s?\d[\d,]*(\.\d{2})?", title)
+    return m.group(0).replace(" ", "") if m else None
+
+
+def build_embed(d, now):
+    age = now - d["when"] if d["when"] else None
+    age_txt = ""
+    if age is not None:
+        mins = int(age.total_seconds() // 60)
+        age_txt = f"{mins} min ago" if mins < 60 else f"{mins // 60} hr ago"
+    desc = d["desc"]
+    if len(desc) > 350:
+        desc = desc[:347].rsplit(" ", 1)[0] + "..."
+    fields = []
+    p = price_in(d["title"])
+    if p:
+        fields.append({"name": "Price", "value": p, "inline": True})
+    if d["store"]:
+        fields.append({"name": "Store", "value": d["store"], "inline": True})
+    fields.append({"name": "Thumbs", "value": f"{d['score']:+d}", "inline": True})
+    if age_txt:
+        fields.append({"name": "Posted", "value": age_txt, "inline": True})
+    e = {
+        "title": ("🚨 " + d["title"])[:256],
+        "url": d["link"],
+        "description": desc,
+        "color": 0xE53935,
+        "fields": fields,
+        "footer": {"text": "Price errors can sell out or be canceled by the retailer. Move fast, no guarantees."},
+    }
+    if d["when"]:
+        e["timestamp"] = d["when"].isoformat()
+    if d["image"]:
+        e["thumbnail"] = {"url": d["image"]}
+    return e
+
+
+def post(url, embed, content=None, role_id=None):
+    body = {"username": "Aurix Price Errors", "embeds": [embed]}
+    if content:
+        body["content"] = content
+    if role_id:
+        body["allowed_mentions"] = {"roles": [role_id]}
+    else:
+        body["allowed_mentions"] = {"parse": []}
+    data = json.dumps(body).encode()
+    for _ in range(3):
+        req = urllib.request.Request(url, data=data, method="POST", headers={
+            "Content-Type": "application/json", "User-Agent": UA})
+        try:
+            urllib.request.urlopen(req, timeout=20)
+            return True
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                time.sleep(float(e.headers.get("Retry-After", 2)) + 0.5)
+                continue
+            print(f"[error] Discord {e.code}: {e.read()[:200]}")
+            return False
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    cfg = {**DEFAULT_CFG, **load_json("deals_config.json", {})}
+    state = load_json("deals_state.json", {"posted": {}})
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=cfg["max_age_hours"])
+    exclude = [x.lower() for x in cfg["exclude"]]
+
+    found = {}
+    for q in cfg["searches"]:
+        try:
+            for d in parse_feed(fetch(search_url(q))):
+                found.setdefault(d["id"], d)
+        except Exception as e:  # one bad feed shouldn't stop the run
+            print(f"[warn] search '{q}' failed: {e}")
+        time.sleep(1)
+    print(f"[info] {len(found)} unique deals in feeds")
+
+    hits = []
+    for d in found.values():
+        text = d["title"] + " " + d["desc"]
+        if d["id"] in state["posted"]:
+            continue
+        if not STRONG.search(text):
+            continue
+        if d["when"] and d["when"] < cutoff:
+            continue
+        if d["score"] < cfg["min_thumbs"]:
+            continue
+        if any(x in text.lower() for x in exclude):
+            continue
+        hits.append(d)
+    hits.sort(key=lambda d: d["when"] or now)
+    hits = hits[-cfg["max_posts_per_run"]:]
+    print(f"[info] {len(hits)} new price errors")
+
+    webhook = os.environ.get("PRICE_ERRORS_WEBHOOK_URL")
+    role = os.environ.get("PRICE_ERRORS_ROLE_ID") or None
+    if not args.dry_run and not webhook:
+        print("[skip] PRICE_ERRORS_WEBHOOK_URL is not set")
+        return
+
+    for d in hits:
+        embed = build_embed(d, now)
+        ping = role and d["score"] >= cfg["ping_thumbs"]
+        content = f"<@&{role}> big one" if ping else None
+        if args.dry_run:
+            print("  WOULD POST:", d["title"][:90], d["link"])
+            continue
+        if post(webhook, embed, content, role if ping else None):
+            state["posted"][d["id"]] = now.isoformat()
+        time.sleep(1)
+
+    keep = now - timedelta(days=14)
+    state["posted"] = {k: v for k, v in state["posted"].items()
+                       if datetime.fromisoformat(v) > keep}
+    if not args.dry_run:
+        save_json("deals_state.json", state)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
