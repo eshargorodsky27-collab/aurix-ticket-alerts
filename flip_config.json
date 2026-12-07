@@ -1,0 +1,13 @@
+{
+  "_help": "vivid_pages: Vivid Seats pages to scan for hot resale events. check_face_top: how many of the priciest events get a Ticketmaster face-value check. hot_margin_pct: margin after seller fees that counts as HOT.",
+  "vivid_pages": [
+    "https://www.vividseats.com/concerts",
+    "https://www.vividseats.com/sports"
+  ],
+  "vivid_max_per_page": 10,
+  "check_face_top": 5,
+  "seller_fee": 0.15,
+  "min_median": 80,
+  "hot_margin_pct": 60,
+  "max_posts": 6
+}
