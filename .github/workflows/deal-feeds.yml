@@ -2,7 +2,7 @@ name: Clearance and restock feeds
 
 on:
   schedule:
-    - cron: "17 3,15 * * *"   # restocks twice a day (fits Apify free $5); on Starter use "17 */3 * * *"
+    - cron: "17 0-2,13-23 * * *"   # restocks hourly 8 AM-9 PM New York (fits Apify Starter $19)
     - cron: "41 13 * * *"     # clearance once a day (about 8-9 AM New York time)
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ jobs:
         run: python3 clearance.py
 
       - name: Restocks (Target + Best Buy + GameStop; Pokemon and GPU rows go to their own channels)
-        if: always() && (github.event.schedule == '17 3,15 * * *' || inputs.feed == 'both' || inputs.feed == 'restocks')
+        if: always() && (github.event.schedule == '17 0-2,13-23 * * *' || inputs.feed == 'both' || inputs.feed == 'restocks')
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           RESTOCK_WEBHOOK_URL: ${{ secrets.RESTOCK_WEBHOOK_URL }}
