@@ -1,0 +1,27 @@
+{
+  "_help": "home_cities: deals from these cities get a star (and a ping if TRAVEL_ROLE_ID is set). Edit slickdeals_searches to change what's watched.",
+  "home_cities": [
+    "New York City",
+    "Newark",
+    "Philadelphia"
+  ],
+  "slickdeals_searches": [
+    "airfare",
+    "error fare",
+    "round trip flight",
+    "hotel deal",
+    "cruise"
+  ],
+  "max_age_hours": 12,
+  "max_posts_per_run": 12,
+  "home_words": [
+    "new york",
+    "new jersey",
+    "newark",
+    "philadelphia",
+    "jfk",
+    "ewr",
+    "laguardia",
+    "nyc"
+  ]
+}
