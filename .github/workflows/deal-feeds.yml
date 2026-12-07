@@ -2,8 +2,8 @@ name: Clearance and restock feeds
 
 on:
   schedule:
-    - cron: "17 */6 * * *"   # restocks every 6 hours (~$4/mo on Apify); */3 = faster alerts, ~2x cost
-    - cron: "41 13,23 * * *" # clearance twice a day (about 9 AM and 7 PM New York time)
+    - cron: "17 3,15 * * *"   # restocks twice a day (fits Apify free $5); on Starter use "17 */3 * * *"
+    - cron: "41 13 * * *"     # clearance once a day (about 8-9 AM New York time)
   workflow_dispatch:
     inputs:
       feed:
@@ -30,7 +30,7 @@ jobs:
           python-version: "3.12"
 
       - name: Clearance (Home Depot + Target)
-        if: github.event.schedule == '41 13,23 * * *' || inputs.feed == 'both' || inputs.feed == 'clearance'
+        if: github.event.schedule == '41 13 * * *' || inputs.feed == 'both' || inputs.feed == 'clearance'
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           CLEARANCE_WEBHOOK_URL: ${{ secrets.CLEARANCE_WEBHOOK_URL }}
@@ -38,7 +38,7 @@ jobs:
         run: python3 clearance.py
 
       - name: Restocks (Target + Best Buy)
-        if: always() && (github.event.schedule == '17 */6 * * *' || inputs.feed == 'both' || inputs.feed == 'restocks')
+        if: always() && (github.event.schedule == '17 3,15 * * *' || inputs.feed == 'both' || inputs.feed == 'restocks')
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           RESTOCK_WEBHOOK_URL: ${{ secrets.RESTOCK_WEBHOOK_URL }}
