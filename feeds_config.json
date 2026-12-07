@@ -1,5 +1,5 @@
 {
-  "_help": "zip_code: stores nearest this ZIP are checked (max_stores of them). Each job runs one Apify scraper in 'only changes' mode. Edit keywords to change what restocks are watched. Set enabled:false to pause a job.",
+  "_help": "zip_code: stores nearest this ZIP are checked (max_stores of them). Each job runs one Apify scraper in 'only changes' mode. Edit keywords to change what restocks are watched. Set enabled:false to pause a job. routes: restock rows whose title contains one of these words go to that channel's webhook (POKEMON_WEBHOOK_URL, GPU_WEBHOOK_URL); everything else goes to #restocks.",
   "zip_code": "07722",
   "max_stores": 3,
   "clearance": [
@@ -78,8 +78,10 @@
         "keywords": [
           "pokemon elite trainer box",
           "nintendo switch 2",
+          "ps5 pro",
           "rtx 5090",
-          "ps5 pro"
+          "rtx 5080",
+          "rtx 5070 ti"
         ]
       },
       "post_changes": [
@@ -110,5 +112,19 @@
       "baseline_silent": true,
       "max_posts": 10
     }
-  ]
+  ],
+  "routes": {
+    "POKEMON": [
+      "pokemon",
+      "pokémon"
+    ],
+    "GPU": [
+      "rtx ",
+      "geforce",
+      "radeon",
+      "rx 9070",
+      "rx 9060",
+      "graphics card"
+    ]
+  }
 }

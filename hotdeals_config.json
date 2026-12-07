@@ -1,0 +1,53 @@
+{
+  "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page.",
+  "feeds": [
+    {
+      "channel": "GPU",
+      "username": "Aurix GPU Deals",
+      "emoji": "🖥️",
+      "color": "0x76B900",
+      "searches": ["rtx 5090", "rtx 5080", "rtx 5070", "rtx 5060", "rx 9070", "rx 9060", "graphics card"],
+      "require": ["rtx", "radeon", "rx 9", "rx 7", "geforce", "graphics card", "gpu", "arc b"],
+      "exclude": ["laptop", "prebuilt", "desktop pc", "gaming pc"],
+      "min_thumbs": 3,
+      "max_age_hours": 12,
+      "max_posts": 5
+    },
+    {
+      "channel": "POKEMON",
+      "username": "Aurix Pokémon TCG",
+      "emoji": "🎴",
+      "color": "0xFFCB05",
+      "searches": ["pokemon elite trainer box", "pokemon booster", "pokemon tcg", "pokemon cards"],
+      "require": ["pokemon", "pokémon"],
+      "exclude": ["video game", "switch game", "plush"],
+      "min_thumbs": 0,
+      "max_age_hours": 12,
+      "max_posts": 5
+    },
+    {
+      "channel": "SNEAKERS",
+      "username": "Aurix Sneakers",
+      "emoji": "👟",
+      "color": "0xEC4899",
+      "searches": ["jordan", "nike dunk", "air max", "new balance", "adidas samba", "yeezy", "sneakers"],
+      "require": ["jordan", "dunk", "air max", "air force", "new balance", "samba", "yeezy", "sneaker", "shoe"],
+      "exclude": ["kids", "toddler", "socks", "slides"],
+      "min_thumbs": 5,
+      "max_age_hours": 12,
+      "max_posts": 4
+    },
+    {
+      "channel": "AMAZON",
+      "username": "Aurix Amazon Deals",
+      "emoji": "📦",
+      "color": "0xFF9900",
+      "frontpage": true,
+      "searches": ["amazon lightning deal", "amazon prime deal"],
+      "store": "amazon",
+      "min_thumbs": 15,
+      "max_age_hours": 8,
+      "max_posts": 5
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "_help": "Paid Apify feeds. sneakers costs about $0.002 per release returned, amazon about $0.004 per deal. maxResults / limit cap the cost of each run.",
+  "sneakers": {
+    "enabled": true,
+    "max_posts": 8,
+    "input": {
+      "brands": ["jordan", "nike", "adidas", "new balance", "yeezy"],
+      "maxDaysAhead": 10,
+      "maxResults": 25,
+      "includeImages": true,
+      "nikeMarketplace": "US"
+    }
+  },
+  "amazon": {
+    "enabled": true,
+    "max_posts": 6,
+    "input": {
+      "domain": "amazon.com",
+      "collection": "all",
+      "limit": 15,
+      "minDiscountPercent": 50,
+      "minRating": 4
+    }
+  }
+}

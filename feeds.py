@@ -85,6 +85,19 @@ def build_embed(r, actor, change):
     return e
 
 
+def route_for(r, routes, default):
+    """Pick the channel for a row: the first route whose words appear in the title."""
+    title = str(first(r, "title", default="")).lower()
+    for ch, words in routes.items():
+        if any(w in title for w in words):
+            return ch
+    return default
+
+
+def channel_hook(ch):
+    return os.environ.get(f"{ch}_WEBHOOK_URL"), (os.environ.get(f"{ch}_ROLE_ID") or None)
+
+
 def run_group(group):
     cfg = load_json("feeds_config.json", {})
     state = load_json("feeds_state.json", {"baselined": {}})
@@ -92,8 +105,8 @@ def run_group(group):
         print("[skip] APIFY_TOKEN is not set yet")
         return
     env_prefix = {"clearance": "CLEARANCE", "restocks": "RESTOCK"}[group]
-    webhook = os.environ.get(f"{env_prefix}_WEBHOOK_URL")
-    role = os.environ.get(f"{env_prefix}_ROLE_ID") or None
+    default_hook = channel_hook(env_prefix)
+    routes = {k: [w.lower() for w in v] for k, v in cfg.get("routes", {}).items()} if group == "restocks" else {}
     zip_code = cfg.get("zip_code", "07722")
     max_stores = cfg.get("max_stores", 3)
 
@@ -128,8 +141,12 @@ def run_group(group):
                 continue
             seen.add(k)
             change = first(r, "change", default="new_item")
+            ch = route_for(r, routes, env_prefix)
+            webhook, role = channel_hook(ch)
+            if not webhook:            # routed channel not set up yet: use the group's own channel
+                ch, (webhook, role) = env_prefix, default_hook
             if not webhook:
-                print("  WOULD POST:", change, first(r, "title", default="?")[:70])
+                print("  WOULD POST:", ch, change, first(r, "title", default="?")[:70])
             else:
                 ping = role if change in ("back_in_stock", "in_stock_somewhere") else None
                 post_webhook(webhook, build_embed(r, actor, change), job.get("username", "Aurix Deals"),
