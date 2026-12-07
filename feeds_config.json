@@ -1,0 +1,58 @@
+{
+  "_help": "zip_code: stores nearest this ZIP are checked (max_stores of them). Each job runs one Apify scraper in 'only changes' mode. Edit keywords to change what restocks are watched. Set enabled:false to pause a job.",
+  "zip_code": "07722",
+  "max_stores": 3,
+  "clearance": [
+    {
+      "monitor": "aurix-homedepot-clearance",
+      "actor": "s_actors/home-depot-scraper",
+      "username": "Aurix Clearance",
+      "input": {"mode": "search", "keywords": [], "onlyClearance": true, "onlyInStock": true,
+                "minDiscountPercent": 50, "maxProductsPerSearch": 150},
+      "post_changes": ["new_item", "new", "clearance_started", "price_drop"],
+      "max_posts": 10
+    },
+    {
+      "monitor": "aurix-target-clearance",
+      "actor": "s_actors/target-scraper",
+      "username": "Aurix Clearance",
+      "input": {"mode": "search", "keywords": [], "onlyClearance": true, "onlyInStock": true,
+                "minDiscountPercent": 50, "maxProductsPerSearch": 150},
+      "post_changes": ["new_item", "new", "clearance_started", "price_drop"],
+      "max_posts": 10
+    }
+  ],
+  "restocks": [
+    {
+      "monitor": "aurix-target-restocks",
+      "actor": "s_actors/target-scraper",
+      "username": "Aurix Restocks",
+      "input": {"mode": "search", "maxProductsPerSearch": 24,
+                "keywords": ["pokemon elite trainer box", "pokemon booster bundle", "nintendo switch 2", "lego icons"]},
+      "post_changes": ["back_in_stock", "in_stock_somewhere", "online_back_in_stock"],
+      "baseline_silent": true,
+      "max_posts": 10
+    },
+    {
+      "monitor": "aurix-bestbuy-restocks",
+      "actor": "s_actors/best-buy-stock-checker",
+      "username": "Aurix Restocks",
+      "input": {"mode": "search", "maxProductsPerSearch": 24, "onlySoldByBestBuy": true,
+                "keywords": ["pokemon elite trainer box", "nintendo switch 2", "rtx 5090", "ps5 pro"]},
+      "post_changes": ["back_in_stock", "online_back_in_stock", "now_available"],
+      "baseline_silent": true,
+      "max_posts": 10
+    },
+    {
+      "monitor": "aurix-gamestop-restocks",
+      "actor": "s_actors/gamestop-inventory-checker",
+      "username": "Aurix Restocks",
+      "enabled": false,
+      "input": {"mode": "search", "maxProductsPerSearch": 24,
+                "keywords": ["pokemon elite trainer box", "pokemon booster bundle"]},
+      "post_changes": ["back_in_stock", "online_back_in_stock"],
+      "baseline_silent": true,
+      "max_posts": 10
+    }
+  ]
+}
