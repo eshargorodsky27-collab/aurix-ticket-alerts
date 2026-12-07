@@ -37,12 +37,14 @@ jobs:
           CLEARANCE_ROLE_ID: ${{ secrets.CLEARANCE_ROLE_ID }}
         run: python3 clearance.py
 
-      - name: Restocks (Target + Best Buy)
+      - name: Restocks (Target + Best Buy + GameStop; Pokemon and GPU rows go to their own channels)
         if: always() && (github.event.schedule == '17 3,15 * * *' || inputs.feed == 'both' || inputs.feed == 'restocks')
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           RESTOCK_WEBHOOK_URL: ${{ secrets.RESTOCK_WEBHOOK_URL }}
           RESTOCK_ROLE_ID: ${{ secrets.RESTOCK_ROLE_ID }}
+          POKEMON_WEBHOOK_URL: ${{ secrets.POKEMON_WEBHOOK_URL }}
+          GPU_WEBHOOK_URL: ${{ secrets.GPU_WEBHOOK_URL }}
         run: python3 restocks.py
 
       - name: Save state
