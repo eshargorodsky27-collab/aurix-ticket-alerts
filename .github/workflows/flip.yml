@@ -1,0 +1,42 @@
+name: Ticket flip finder
+
+on:
+  schedule:
+    - cron: "7 15 * * 1,4"   # Mondays and Thursdays ~10 AM New York (fits Apify free $5)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flip-finder
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Find flips (Vivid Seats resale vs Ticketmaster face)
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_ROLE_ID: ${{ secrets.DISCORD_ROLE_ID }}
+        run: python3 tm_flip.py --raw
+
+      - name: Save state
+        if: always()
+        run: |
+          if ! git diff --quiet flip_state.json; then
+            git config user.name "aurix-bot"
+            git config user.email "aurix-bot@users.noreply.github.com"
+            git add flip_state.json
+            git commit -m "update flip state [skip ci]"
+            git pull --rebase
+            git push
+          fi
