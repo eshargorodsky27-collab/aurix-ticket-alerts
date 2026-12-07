@@ -1,0 +1,10 @@
+{
+  "_help": "zip_codes: stores near these ZIPs are checked. keywords: what to search for clearance. Posts penny items and anything at least min_percent_off.",
+  "actor": "pulsewatch/dealwatch-scraper",
+  "zip_codes": ["07722"],
+  "stores": ["homedepot.com", "lowes.com"],
+  "keywords": ["tool", "drill", "christmas", "outdoor", "appliance"],
+  "min_percent_off": 50,
+  "penny_max_price": 0.03,
+  "max_posts_per_run": 15
+}
