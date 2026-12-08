@@ -39,9 +39,23 @@ def save_json(path, data):
         f.write("\n")
 
 
-def post_webhook(url, embed, username, content=None, role_id=None):
-    body = {"username": username, "embeds": [embed],
-            "allowed_mentions": {"roles": [role_id]} if role_id else {"parse": []}}
+def pings_for(feed, items):
+    """Ask the Aurix bot which members' personal filters (the panels pinned in #flight-deals,
+    #amazon-deals, #clearance) match each item. Returns one list of user IDs per item."""
+    res = worker_call("/match", {"feed": feed, "items": items}, timeout=20) if items else None
+    p = (res or {}).get("pings")
+    return p if isinstance(p, list) and len(p) == len(items) else [[] for _ in items]
+
+
+def post_webhook(url, embed, username, content=None, role_id=None, users=None):
+    users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
+    mentions = {"parse": []}
+    if role_id:
+        mentions["roles"] = [role_id]
+    if users:
+        mentions["users"] = users
+        content = " ".join(x for x in [content, " ".join(f"<@{u}>" for u in users)] if x)
+    body = {"username": username, "embeds": [embed], "allowed_mentions": mentions}
     if content:
         body["content"] = content
     data = json.dumps(body).encode()

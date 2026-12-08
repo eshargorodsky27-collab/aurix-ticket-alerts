@@ -22,7 +22,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from apify_util import first, load_json, money, notify, post_webhook, run_actor, save_json
+from apify_util import first, load_json, money, notify, pings_for, post_webhook, run_actor, save_json
 
 
 STOP = {"the", "and", "mens", "womens", "men's", "women's", "gs", "ps", "td", "retro", "low", "high", "og", "sp"}
@@ -250,19 +250,23 @@ def run_amazon(cfg, state, dry):
     now = datetime.now(timezone.utc).isoformat()
     rows = [r for r in rows if first(r, "asin") and r["asin"] not in seen]
     rows.sort(key=lambda r: -(money(first(r, "savingsPercentageValue")) or 0))
+    def item(r):
+        return {"title": first(r, "title", default="Amazon deal"), "url": first(r, "link"), "image": first(r, "image"),
+                "price": money(first(r, "priceToPay")), "pct": money(first(r, "savingsPercentageValue")),
+                "text": " ".join(str(first(r, k, default="")) for k in ("title", "brand", "category")),
+                "color": 0xFF9900}
+    pick = rows[:cfg.get("max_posts", 6)]
+    who = pings_for("amazon", [item(r) for r in pick]) if hook and not dry else [[] for _ in pick]
     sent = []
-    for r in rows[:cfg.get("max_posts", 6)]:
+    for r, users in zip(pick, who):
         seen[r["asin"]] = now
         if dry or not hook:
             print("  WOULD POST:", first(r, "savingsPercentageValue"), first(r, "title", default="?")[:70])
         else:
-            post_webhook(hook, amazon_embed(r), "Aurix Amazon Deals")
+            post_webhook(hook, amazon_embed(r), "Aurix Amazon Deals", users=users)
             sent.append(r)
             time.sleep(1)
-    notify("amazon", [{"title": first(r, "title", default="Amazon deal"), "url": first(r, "link"), "image": first(r, "image"),
-                       "price": money(first(r, "priceToPay")), "pct": money(first(r, "savingsPercentageValue")),
-                       "text": " ".join(str(first(r, k, default="")) for k in ("title", "brand", "category")),
-                       "color": 0xFF9900} for r in sent])
+    notify("amazon", [item(r) for r in sent])
     cut = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
     state["amazon_seen"] = {k: v for k, v in seen.items() if v > cut}
 

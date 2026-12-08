@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import re
 
-from apify_util import load_json, notify, post_webhook, save_json
+from apify_util import load_json, notify, pings_for, post_webhook, save_json
 from deals import fetch, parse_feed, price_in, search_url
 
 FRONTPAGE = "https://slickdeals.net/newsearch.php?" + urllib.parse.urlencode(
@@ -134,11 +134,14 @@ def main():
         hits = hits[:feed.get("max_posts", 5)]
         print(f"[info] {ch}: {len(found)} deals read, {len(hits)} to post")
         sent = []
-        for d in hits:
+        who = (pings_for(ch.lower(), [{"title": d["title"], "price": _price(d["title"]), "pct": _pct(d["title"] + " " + d["desc"]),
+                                       "text": d["title"] + " " + (d["store"] or "")} for d in hits])
+               if not args.dry_run else [[] for _ in hits])
+        for d, users in zip(hits, who):
             if args.dry_run:
                 print("  WOULD POST:", d["score"], d["title"][:90])
                 continue
-            if post_webhook(hook, embed(d, feed, now), feed.get("username", "Aurix Deals")):
+            if post_webhook(hook, embed(d, feed, now), feed.get("username", "Aurix Deals"), users=users):
                 state["posted"][f"{ch}:{d['id']}"] = now.isoformat()
                 sent.append(d)
             time.sleep(1)

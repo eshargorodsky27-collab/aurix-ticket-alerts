@@ -584,6 +584,135 @@ async function handleLocalFlips(interaction, env) {
   return eph("Unknown button.");
 }
 
+// ---------- Personal filter panels for #flight-deals, #amazon-deals, #clearance ----------
+// KV "pf:<feed>" = { userId: { ...fields, paused } }. Feeds ask /match before posting and
+// @ping the members whose filters fit that deal.
+const PANELS = {
+  flights: {
+    channel: "1579576420512833626", color: 0x0ea5e9, title: "✈️ Flight deals for YOU",
+    intro: "Get @pinged only for fares from **your** airports, to places you care about, under your budget.",
+    fields: [
+      { id: "airports", label: "Home airports (codes)", ph: "EWR, JFK, PHL", req: true, max: 60 },
+      { id: "dest", label: "Destinations (optional, comma separated)", ph: "Japan, Europe, Miami, Hawaii", req: false, max: 200 },
+      { id: "max", label: "Max round-trip price $ (optional)", ph: "450", req: false, max: 6 },
+    ],
+  },
+  amazon: {
+    channel: "1579582722035290112", color: 0xff9900, title: "🛒 Amazon deals for YOU",
+    intro: "Get @pinged only for Amazon deals on things you actually want.",
+    fields: [
+      { id: "kw", label: "What are you looking for? (comma separated)", ph: "airpods, lego, ps5 controller, protein", req: true, max: 300 },
+      { id: "pct", label: "Minimum % off (optional)", ph: "30", req: false, max: 3 },
+      { id: "max", label: "Max price $ (optional)", ph: "200", req: false, max: 6 },
+    ],
+  },
+  clearance: {
+    channel: "1579572954281414666", color: 0xef4444, title: "🏷️ Clearance for YOU",
+    intro: "Home Depot and Target clearance at stores near Colts Neck, NJ. Get @pinged only for what you want.",
+    fields: [
+      { id: "kw", label: "What are you looking for? (comma separated)", ph: "dewalt, milwaukee, grill, christmas", req: true, max: 300 },
+      { id: "pct", label: "Minimum % off (optional)", ph: "50", req: false, max: 3 },
+      { id: "max", label: "Max price $ (optional)", ph: "300", req: false, max: 6 },
+    ],
+  },
+};
+const csv = (s) => String(s || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+const num = (s) => { const n = parseFloat(String(s || "").replace(/[^\d.]/g, "")); return isFinite(n) && n > 0 ? n : null; };
+async function pfUsers(env, feed) { return (await env.SUBS.get(`pf:${feed}`, "json")) || {}; }
+function pfMatch(feed, u, item) {
+  if (!u || u.paused) return false;
+  const text = `${item.text || ""} ${item.title || ""} ${item.extra || ""}`.toLowerCase();
+  if (u.max && !(item.price > 0 && item.price <= u.max)) return false;
+  if (u.pct && !(item.pct >= u.pct)) return false;
+  const has = (phrase) => phrase.split(/\s+/).every((w) => text.includes(w));
+  if (feed === "flights") {
+    const from = (u.airports || []).some((code) => (AIRPORTS[code.toUpperCase()] || [code]).some((w) => text.includes(w)));
+    if (!from) return false;
+    return !(u.dest || []).length || u.dest.some(has);
+  }
+  return !(u.kw || []).length || u.kw.some(has);
+}
+function pfSummary(feed, u) {
+  if (!u) return "You haven't set any filters here yet. Tap **🎯 Set my filters**.";
+  const p = [];
+  if (u.airports) p.push(`🛫 From: **${u.airports.map((a) => a.toUpperCase()).join(", ")}**`);
+  if (u.dest?.length) p.push(`🌍 To: ${u.dest.join(", ")}`);
+  if (u.kw?.length) p.push(`🔎 Looking for: ${u.kw.join(", ")}`);
+  if (u.pct) p.push(`📉 At least ${u.pct}% off`);
+  if (u.max) p.push(`💲 Under $${u.max}`);
+  p.push(u.paused ? "⏸ Pings are **paused**" : "🔔 Pings are **on**: you get @mentioned in this channel when a match posts");
+  return p.join("\n");
+}
+function pfPanel(feed) {
+  const P = PANELS[feed];
+  return {
+    embeds: [{ title: P.title, color: P.color, description: [P.intro, "",
+      "**🎯 Set my filters**: tell the bot what you want",
+      "**📋 My filters**: see what you set (only you can see it)",
+      "**⏸️ Pause / resume**: stop pings without losing your filters",
+      "**🗑️ Clear**: remove your filters", "",
+      "Everyone still sees every deal here. You just get pinged for yours."].join("\n") }],
+    components: [{ type: 1, components: [
+      { type: 2, style: 1, custom_id: `pf:${feed}:set`, label: "Set my filters", emoji: { name: "🎯" } },
+      { type: 2, style: 2, custom_id: `pf:${feed}:me`, label: "My filters", emoji: { name: "📋" } },
+      { type: 2, style: 2, custom_id: `pf:${feed}:pause`, label: "Pause / resume", emoji: { name: "⏸️" } },
+      { type: 2, style: 4, custom_id: `pf:${feed}:clear`, label: "Clear", emoji: { name: "🗑️" } },
+    ] }],
+  };
+}
+async function handlePanel(interaction, env) {
+  const [, feed, action] = String(interaction.data.custom_id).split(":");
+  const P = PANELS[feed];
+  if (!P) return eph("Unknown panel.");
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Personal deal pings are a **Premium** perk. Grab Premium in #get-started.");
+  const uid = interaction.member?.user?.id || interaction.user?.id;
+  const users = await pfUsers(env, feed);
+  const me = users[uid];
+  const save = async () => env.SUBS.put(`pf:${feed}`, JSON.stringify(users));
+  if (interaction.type === 3 && action === "set") {
+    const cur = (f) => {
+      if (!me) return undefined;
+      if (f.id === "airports") return (me.airports || []).map((a) => a.toUpperCase()).join(", ");
+      if (f.id === "dest") return (me.dest || []).join(", ");
+      if (f.id === "kw") return (me.kw || []).join(", ");
+      return me[f.id] ? String(me[f.id]) : undefined;
+    };
+    return json({ type: 9, data: { custom_id: `pf:${feed}:save`, title: P.title.replace(/^\S+\s/, "").slice(0, 45), components:
+      P.fields.map((f) => ({ type: 1, components: [{ type: 4, custom_id: f.id, label: f.label, style: f.max > 80 ? 2 : 1,
+        required: f.req, max_length: f.max, placeholder: f.ph, value: cur(f) || undefined }] })) } });
+  }
+  if (interaction.type === 5 && action === "save") {
+    const v = Object.fromEntries(interaction.data.components.map((r) => [r.components[0].custom_id, String(r.components[0].value || "").trim()]));
+    const u = { paused: me?.paused || false, at: Date.now() };
+    if ("airports" in v) {
+      u.airports = csv(v.airports).map((a) => a.replace(/[^a-z]/g, "")).filter((a) => a.length === 3);
+      if (!u.airports.length) return eph("Use 3-letter airport codes, like `EWR, JFK, PHL`.");
+      const unknown = u.airports.filter((a) => !AIRPORTS[a.toUpperCase()]);
+      if (unknown.length) u.note = `I'll match ${unknown.map((a) => a.toUpperCase()).join(", ")} by code only.`;
+    }
+    if ("dest" in v) u.dest = csv(v.dest);
+    if ("kw" in v) { u.kw = csv(v.kw).slice(0, 25); if (!u.kw.length) return eph("Add at least one thing you're looking for."); }
+    if (v.pct) u.pct = Math.min(95, num(v.pct) || 0) || undefined;
+    if (v.max) u.max = num(v.max) || undefined;
+    users[uid] = u;
+    await save();
+    return eph(`✅ Saved!\n${pfSummary(feed, u)}${u.note ? `\n_${u.note}_` : ""}`);
+  }
+  if (interaction.type === 3 && action === "me") return eph(pfSummary(feed, me));
+  if (interaction.type === 3 && action === "pause") {
+    if (!me) return eph(pfSummary(feed, null));
+    users[uid] = { ...me, paused: !me.paused };
+    await save();
+    return eph(users[uid].paused ? "⏸ Paused. Tap again to resume." : "🔔 Resumed.");
+  }
+  if (interaction.type === 3 && action === "clear") {
+    delete users[uid];
+    await save();
+    return eph("🗑️ Your filters for this channel are cleared.");
+  }
+  return eph("Unknown button.");
+}
+
 // ---- Reliable scheduling ----
 // GitHub's own cron often skips or delays runs, so a Cloudflare cron trigger (every 15 min)
 // starts the GitHub workflows instead. Needs the GH_TOKEN secret (fine-grained token,
@@ -713,6 +842,19 @@ export default {
       });
       return json({ ok: res.ok, status: res.status, err: res.err });
     }
+    if (request.method === "POST" && url.pathname === "/match") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      if (!PANELS[body.feed] || !env.SUBS) return json({ pings: (body.items || []).map(() => []) });
+      const users = Object.entries(await pfUsers(env, body.feed));
+      return json({ pings: (body.items || []).map((it) => users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id).slice(0, 50)) });
+    }
+    if (request.method === "POST" && url.pathname === "/pf-panel") {
+      const body = await signedJson(request, env);
+      if (!body || !PANELS[body.feed]) return new Response("forbidden", { status: 403 });
+      const res = await botPost(env, PANELS[body.feed].channel, pfPanel(body.feed));
+      return json({ ok: res.ok, err: res.err, id: res.message?.id });
+    }
     if (request.method === "POST" && url.pathname === "/lf-users") {
       const body = await signedJson(request, env);
       if (!body) return new Response("forbidden", { status: 403 });
@@ -739,6 +881,9 @@ export default {
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("bad signature", { status: 401 });
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
+    if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("pf:")) {
+      return handlePanel(interaction, env);
+    }
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("lf:")) {
       return handleLocalFlips(interaction, env);
     }

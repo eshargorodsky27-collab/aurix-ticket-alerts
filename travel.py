@@ -16,7 +16,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
-from apify_util import load_json, notify, post_webhook, save_json
+from apify_util import load_json, notify, pings_for, post_webhook, save_json
 from deals import fetch, parse_feed, search_url, tag
 
 DEFAULT_CFG = {
@@ -97,6 +97,15 @@ def build_embed(d, home):
     return e
 
 
+def flight_item(d):
+    p = re.search(r"\$\s?(\d[\d,]*)", d["title"])
+    return {"title": d["title"], "url": d["link"], "image": d.get("image"),
+            "price": float(p.group(1).replace(",", "")) if p else None,
+            "text": d["title"] + " from: " + ", ".join(d.get("cities", [])),
+            "extra": ("From " + ", ".join(d["cities"][:3])) if d.get("cities") else "",
+            "color": 0x0EA5E9}
+
+
 def main():
     cfg = {**DEFAULT_CFG, **load_json("travel_config.json", {})}
     state = load_json("travel_state.json", {"posted": {}})
@@ -129,26 +138,20 @@ def main():
     webhook = os.environ.get("TRAVEL_WEBHOOK_URL")
     role = os.environ.get("TRAVEL_ROLE_ID") or None
     sent = []
-    for d in reversed(fresh):  # oldest first so the newest ends up at the bottom
+    order = list(reversed(fresh))  # oldest first so the newest ends up at the bottom
+    users = pings_for("flights", [flight_item(d) for d in order]) if webhook else [[] for _ in order]
+    for d, who in zip(order, users):
         if not webhook:
             print("  WOULD POST:", ("⭐ " if d["home"] else "") + d["title"][:90])
             continue
         ping = role and (d["home"] or ERROR_FARE.search(d["title"]))
         if post_webhook(webhook, build_embed(d, d["home"]), "Aurix Flight Deals",
-                        f"<@&{role}>" if ping else None, role if ping else None):
+                        f"<@&{role}>" if ping else None, role if ping else None, users=who):
             state["posted"][d["id"]] = now.isoformat()
             sent.append(d)
         time.sleep(1)
     if sent:
-        items = []
-        for d in sent:
-            p = re.search(r"\$\s?(\d[\d,]*)", d["title"])
-            items.append({"title": d["title"], "url": d["link"], "image": d.get("image"),
-                          "price": float(p.group(1).replace(",", "")) if p else None,
-                          "text": d["title"] + " from: " + ", ".join(d.get("cities", [])),
-                          "extra": ("From " + ", ".join(d["cities"][:3])) if d.get("cities") else "",
-                          "color": 0x0EA5E9})
-        notify("flights", items)
+        notify("flights", [flight_item(d) for d in sent])
 
     keep = now - timedelta(days=14)
     state["posted"] = {k: v for k, v in state["posted"].items()
