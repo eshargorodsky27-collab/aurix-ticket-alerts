@@ -397,7 +397,7 @@ async function loadSubs(env) {
   return (await env.SUBS.get("subs", "json")) || {};
 }
 
-const eph = (content, extra = {}) => json({ type: 4, data: { content, flags: 64, ...extra } });
+const eph = (content, extra = {}) => json({ type: 4, data: { content: extra.content || content, flags: 64, ...extra } });
 
 async function isAllowed(interaction, env) {
   const m = interaction.member;
@@ -779,19 +779,49 @@ async function handlePanel(interaction, env) {
 // feeds already match against (lf:users, pf:<feed>). Typos are corrected on save (fixText) and
 // near-misses still match at ping time (fuzzy matching in pfMatch).
 const WANTS = [
-  { value: "lf:gpu", label: "Local flips: graphics cards", emoji: "📍" },
-  { value: "lf:console", label: "Local flips: consoles", emoji: "📍" },
-  { value: "lf:handheld", label: "Local flips: Steam Deck / Meta Quest", emoji: "📍" },
-  { value: "lf:apple", label: "Local flips: iPhone / MacBook / Apple Watch", emoji: "📍" },
-  { value: "pokemon", label: "Pokémon TCG restocks + deals", emoji: "🎴" },
-  { value: "restocks", label: "Restocks near me (my restock keywords)", emoji: "🔄" },
-  { value: "clearance", label: "Clearance near me (my clearance keywords)", emoji: "🏷️" },
-  { value: "errors", label: "Price errors", emoji: "🚨" },
-  { value: "gpu", label: "GPU deals", emoji: "🖥️" },
-  { value: "sneakers", label: "Sneaker drops + deals", emoji: "👟" },
-  { value: "amazon", label: "Amazon deals (my Amazon keywords)", emoji: "🛒" },
-  { value: "flights", label: "Flight deals from my airports", emoji: "✈️" },
+  { value: "lf:gpu", group: "local", label: "Graphics cards", desc: "RTX 4090 / 4080 / 4070 / 3080 listed under eBay value", emoji: "🖥️" },
+  { value: "lf:console", group: "local", label: "Consoles", desc: "PS5, Xbox Series X, Switch OLED", emoji: "🎮" },
+  { value: "lf:handheld", group: "local", label: "Handhelds & VR", desc: "Steam Deck OLED, Meta Quest 3", emoji: "🕹️" },
+  { value: "lf:apple", group: "local", label: "Apple", desc: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra", emoji: "🍎" },
+  { value: "pokemon", group: "stores", label: "Pokémon TCG", desc: "ETBs, booster bundles and card deals near you", emoji: "🎴" },
+  { value: "clearance", group: "stores", label: "Clearance", desc: "Home Depot + Target clearance near you (your keywords)", emoji: "🏷️" },
+  { value: "restocks", group: "stores", label: "Restocks", desc: "What you list in Keywords, back in stock near you", emoji: "🔄" },
+  { value: "errors", group: "online", label: "Price errors", desc: "Items priced way too low by mistake", emoji: "🚨" },
+  { value: "amazon", group: "online", label: "Amazon deals", desc: "Only deals matching your Amazon keywords", emoji: "🛒" },
+  { value: "gpu", group: "online", label: "GPU deals", desc: "Graphics card deals online", emoji: "💻" },
+  { value: "sneakers", group: "online", label: "Sneakers", desc: "Hyped releases with resale value + sneaker deals", emoji: "👟" },
+  { value: "flights", group: "online", label: "Flight deals", desc: "Cheap fares from your home airports", emoji: "✈️" },
 ];
+const WANT_GROUPS = [
+  { id: "local", placeholder: "📍 Local flips near me (Facebook Marketplace)" },
+  { id: "stores", placeholder: "🏬 Stores near me (Pokémon, clearance, restocks)" },
+  { id: "online", placeholder: "🔥 Online deals (price errors, Amazon, GPUs, sneakers, flights)" },
+];
+function wantPicker(p, note = "") {
+  const want = new Set(p.want || []);
+  const picked = WANTS.filter((o) => want.has(o.value));
+  const rows = WANT_GROUPS.map((g) => {
+    const opts = WANTS.filter((o) => o.group === g.id);
+    const n = opts.filter((o) => want.has(o.value)).length;
+    return { type: 1, components: [{ type: 3, custom_id: `set:wantsave:${g.id}`, min_values: 0, max_values: opts.length,
+      placeholder: n ? `${g.placeholder.split(" (")[0]}: ${n} on` : g.placeholder,
+      options: opts.map((o) => ({ label: o.label, value: o.value, description: o.desc, emoji: { name: o.emoji }, default: want.has(o.value) })) }] };
+  });
+  rows.push({ type: 1, components: [
+    { type: 2, style: 3, custom_id: "set:wantall", label: "Everything", emoji: { name: "✅" } },
+    { type: 2, style: 2, custom_id: "set:wantnone", label: "Clear all", emoji: { name: "🧹" } },
+  ] });
+  const needLoc = picked.some((o) => o.group !== "online") && !p.zip;
+  const content = [
+    "**🔔 What should Aurix ping you for?**",
+    "Open each menu and tick what you want. It saves as soon as you close a menu.",
+    "",
+    picked.length ? `**On (${picked.length}):** ${picked.map((o) => `${o.emoji} ${o.group === "local" ? "Local flips: " : ""}${o.label}`).join(" · ")}` : "**On:** nothing yet",
+    needLoc ? "⚠️ Set your **📍 Location** so the nearby ones can find you." : "",
+    note,
+  ].filter(Boolean).join("\n");
+  return { content, components: rows };
+}
 const PING_FEEDS = new Set(["flights", "amazon", "clearance", "restocks", "pokemon", "gpu", "sneakers", "errors"]);
 const VOCAB = ("dewalt milwaukee ryobi makita bosch craftsman ridgid husky kobalt stanley yeti weber traeger blackstone grill grills " +
   "christmas halloween lights tools drill impact saw mower trimmer blower snowblower generator compressor vacuum dyson shark roomba " +
@@ -909,7 +939,7 @@ function profileSummary(p) {
   const W = (v) => WANTS.find((x) => x.value === v);
   const lines = [];
   lines.push(p.zip ? `📍 **${p.place || p.zip}** (${p.zip}) · within **${p.miles} mi**` : "📍 Location: **not set** (tap 📍 Location)");
-  lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => W(v)?.label || v).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
+  lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => { const o = W(v); return o ? `${o.emoji} ${o.group === "local" ? "Local flips: " : ""}${o.label}` : v; }).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
   if (p.kw?.amazon?.length) lines.push(`🛒 Amazon: ${p.kw.amazon.join(", ")}`);
   if (p.kw?.clearance?.length) lines.push(`🏷️ Clearance: ${p.kw.clearance.join(", ")}`);
   if (p.kw?.restocks?.length) lines.push(`🔄 Restocks: ${p.kw.restocks.join(", ")}`);
@@ -978,13 +1008,18 @@ async function handleSettings(interaction, env) {
       miles: Math.max(5, Math.min(100, Math.round(firstNum(v.miles) || 25))) });
     return done(fixes, (p.want || []).length ? "" : "\n\nNext: tap **🔔 What to ping me for**.");
   }
-  if (interaction.type === 3 && action === "want") return eph("Pick everything you want pings for (deselect to stop):", { components: [{ type: 1, components: [{
-    type: 3, custom_id: "set:wantsave", placeholder: "Choose what to get pinged for", min_values: 0, max_values: WANTS.length,
-    options: WANTS.map((o) => ({ label: o.label, value: o.value, emoji: { name: o.emoji }, default: (p.want || []).includes(o.value) })) }] }] });
+  if (interaction.type === 3 && action === "want") return eph("", wantPicker(p));
   if (interaction.type === 3 && action === "wantsave") {
-    p.want = interaction.data.values || [];
+    const group = String(interaction.data.custom_id).split(":")[2];
+    const inGroup = new Set(WANTS.filter((o) => o.group === group).map((o) => o.value));
+    p.want = [...(p.want || []).filter((v) => !inGroup.has(v)), ...(interaction.data.values || [])];
     await applyProfile(env, uid, p);
-    return json({ type: 7, data: { content: `✅ Saved!\n\n${profileSummary(p)}`, components: [] } });
+    return json({ type: 7, data: wantPicker(p, "✅ Saved.") });
+  }
+  if (interaction.type === 3 && (action === "wantall" || action === "wantnone")) {
+    p.want = action === "wantall" ? WANTS.map((o) => o.value) : [];
+    await applyProfile(env, uid, p);
+    return json({ type: 7, data: wantPicker(p, action === "wantall" ? "✅ Everything is on." : "🧹 All off.") });
   }
   if (interaction.type === 3 && action === "kw") return json({ type: 9, data: { custom_id: "set:kwsave", title: "Keywords & limits", components: [
     field("amazon", "Amazon: what are you shopping for?", (p.kw?.amazon || []).join(", "), "airpods, lego, ps5 controller", 300, false, true),
@@ -1207,14 +1242,14 @@ export default {
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("set:")) {
       const act = String(interaction.data.custom_id).split(":")[1];
       // saving touches many KV entries + a ZIP lookup: acknowledge now (Discord allows 3s), finish in the background
-      if (["locsave", "kwsave", "flysave", "wantsave", "pause", "reset"].includes(act)) {
+      if (["locsave", "kwsave", "flysave", "wantsave", "wantall", "wantnone", "pause", "reset"].includes(act)) {
         ctx.waitUntil((async () => {
           let data;
           try { data = (await (await handleSettings(interaction, env)).json()).data || {}; }
           catch (e) { data = { content: "Something went wrong saving that. Try again in a minute." }; console.log("settings error", e && e.stack); }
           await editReply(env, interaction.token, { content: data.content || "✅ Saved.", components: data.components || [] });
         })());
-        return json(act === "wantsave" ? { type: 6 } : { type: 5, data: { flags: 64 } });
+        return json(act.startsWith("want") ? { type: 6 } : { type: 5, data: { flags: 64 } });
       }
       return handleSettings(interaction, env);
     }
