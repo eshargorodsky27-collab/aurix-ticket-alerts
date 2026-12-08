@@ -1,0 +1,36 @@
+name: Local flips (Facebook Marketplace under eBay value)
+
+on:
+  schedule:
+    - cron: "27 13,23 * * *"   # about 8 AM and 6 PM New York
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: localflips
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Find underpriced local listings
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python3 localflips.py
+      - name: Save state
+        if: always()
+        run: |
+          if ! git diff --quiet localflips_state.json comps_cache.json; then
+            git config user.name "aurix-bot"
+            git config user.email "aurix-bot@users.noreply.github.com"
+            git add localflips_state.json comps_cache.json
+            git commit -m "update local flips state [skip ci]"
+            for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
+          fi

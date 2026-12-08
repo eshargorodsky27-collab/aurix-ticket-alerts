@@ -1,0 +1,24 @@
+name: Weekly recap
+
+on:
+  schedule:
+    - cron: "7 23 * * 0"   # Sundays about 6 PM New York
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview only (don't post)"
+        type: boolean
+        default: true
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post this week's best deals to #wins
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python3 recap.py ${{ inputs.dry_run && '--dry-run' || '' }}
