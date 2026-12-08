@@ -63,6 +63,17 @@ def geocode(city, state, cache):
     return cache[k]
 
 
+def has_word(low, words):
+    return any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in words)
+
+
+def title_ok(s, low):
+    """must words present; no 'not' words; accessory words only if an allow word says it's the real thing."""
+    if not all(w in low for w in s.get("must", [])) or has_word(low, s.get("not", [])):
+        return False
+    return not (has_word(low, s.get("acc", [])) and not has_word(low, s.get("allow", [])))
+
+
 def make_hubs(cfg, users):
     """Home hub plus up to max_hubs-1 more, centred on where members actually are."""
     hubs = [{"name": cfg["home_label"], "lat": cfg["latitude"], "lon": cfg["longitude"]}]
@@ -111,7 +122,9 @@ def main():
     searches = cfg["searches"]
     terms = [s["comp"] for s in searches]
     # like with like: used listings vs used eBay sales, sealed/new vs new sales
-    comps = {"used": ebay_comps(terms, condition="used"), "new": ebay_comps(terms, condition="new")}
+    flt = {s["comp"]: s for s in searches}
+    n_comp = cfg.get("comp_listings", 40)
+    comps = {k: ebay_comps(terms, condition=k, max_results=n_comp, filters=flt) for k in ("used", "new")}
     bad = re.compile("|".join(re.escape(w) for w in cfg["exclude"]), re.I)
     min_profit = cfg.get("min_profit", 40)
     posts, seen_now = [], set()
@@ -148,7 +161,7 @@ def main():
                 low = title.lower()
                 if not all(w in low for w in s.get("must", [])):
                     continue
-                if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in s.get("not", [])):
+                if not title_ok(s, low):
                     continue
                 kind = "new" if is_new(r, title) else "used"
                 if kind not in vals:

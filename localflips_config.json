@@ -1,5 +1,5 @@
 {
-  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that skip it. cat = gpu/console/handheld (what members pick).",
+  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that always skip it; acc = accessory words that skip it unless the title also has an allow word (e.g. 'PS5 slim with controller' is kept, 'PS5 controller' is skipped). cat = gpu/console/handheld (what members pick).",
   "channel_id": "1579698597325180928",
   "home_label": "Colts Neck",
   "latitude": 40.2876,
@@ -35,6 +35,7 @@
       "must": [
         "4090"
       ],
+      "cat": "gpu",
       "not": [
         "pc",
         "computer",
@@ -47,14 +48,14 @@
         "water block",
         "backplate",
         "bracket",
-        "fan",
-        "fans",
         "cooler",
         "cable",
         "adapter",
-        "box"
-      ],
-      "cat": "gpu"
+        "mining",
+        "lot",
+        "for rtx",
+        "compatible with"
+      ]
     },
     {
       "query": "rtx 4080",
@@ -62,6 +63,7 @@
       "must": [
         "4080"
       ],
+      "cat": "gpu",
       "not": [
         "pc",
         "computer",
@@ -74,16 +76,15 @@
         "water block",
         "backplate",
         "bracket",
-        "fan",
-        "fans",
         "cooler",
         "cable",
         "adapter",
-        "box",
-        "ti",
-        "super"
-      ],
-      "cat": "gpu"
+        "mining",
+        "lot",
+        "super",
+        "for rtx",
+        "compatible with"
+      ]
     },
     {
       "query": "rtx 3080",
@@ -91,6 +92,7 @@
       "must": [
         "3080"
       ],
+      "cat": "gpu",
       "not": [
         "pc",
         "computer",
@@ -103,15 +105,15 @@
         "water block",
         "backplate",
         "bracket",
-        "fan",
-        "fans",
         "cooler",
         "cable",
         "adapter",
-        "box",
-        "ti"
-      ],
-      "cat": "gpu"
+        "mining",
+        "lot",
+        "ti",
+        "for rtx",
+        "compatible with"
+      ]
     },
     {
       "query": "ps5 console",
@@ -119,13 +121,28 @@
       "must": [
         "ps5"
       ],
+      "cat": "console",
       "not": [
+        "pro",
+        "digital",
+        "portal",
+        "remote",
+        "psvr",
+        "psvr2",
+        "vr",
+        "edge",
+        "skin",
+        "skins",
+        "faceplate",
+        "plates",
+        "wheel",
+        "for parts"
+      ],
+      "acc": [
         "controller",
         "controllers",
         "dualsense",
         "dualshock",
-        "portal",
-        "remote",
         "headset",
         "headphones",
         "game",
@@ -133,37 +150,41 @@
         "charging",
         "charger",
         "stand",
-        "skin",
-        "skins",
-        "cover",
-        "faceplate",
-        "plates",
-        "case",
-        "vr",
-        "psvr",
-        "psvr2",
-        "camera",
         "dock",
         "joy-con",
         "joycon",
         "joy con",
         "grip",
-        "screen protector",
         "bag",
         "sd card",
-        "cable",
-        "only",
-        "box",
-        "edge",
+        "case",
+        "carrying",
+        "cover",
+        "screen protector",
         "stick",
         "sticks",
-        "wheel",
         "keyboard",
         "mouse",
-        "pro",
-        "digital"
+        "camera",
+        "for switch",
+        "for nintendo switch",
+        "for ps5",
+        "for playstation",
+        "for steam deck",
+        "for the steam deck",
+        "compatible with",
+        "nitrodeck",
+        "crkd",
+        "for rtx",
+        "for nvidia"
       ],
-      "cat": "console"
+      "allow": [
+        "console",
+        "slim",
+        "disc",
+        "system",
+        "bundle"
+      ]
     },
     {
       "query": "nintendo switch oled",
@@ -171,13 +192,19 @@
       "must": [
         "oled"
       ],
+      "cat": "console",
       "not": [
+        "switch 2",
+        "lite",
+        "skin",
+        "skins",
+        "for parts"
+      ],
+      "acc": [
         "controller",
         "controllers",
         "dualsense",
         "dualshock",
-        "portal",
-        "remote",
         "headset",
         "headphones",
         "game",
@@ -185,37 +212,39 @@
         "charging",
         "charger",
         "stand",
-        "skin",
-        "skins",
-        "cover",
-        "faceplate",
-        "plates",
-        "case",
-        "vr",
-        "psvr",
-        "psvr2",
-        "camera",
         "dock",
         "joy-con",
         "joycon",
         "joy con",
         "grip",
-        "screen protector",
         "bag",
         "sd card",
-        "cable",
-        "only",
-        "box",
-        "edge",
+        "case",
+        "carrying",
+        "cover",
+        "screen protector",
         "stick",
         "sticks",
-        "wheel",
         "keyboard",
         "mouse",
-        "switch 2",
-        "lite"
+        "camera",
+        "for switch",
+        "for nintendo switch",
+        "for ps5",
+        "for playstation",
+        "for steam deck",
+        "for the steam deck",
+        "compatible with",
+        "nitrodeck",
+        "crkd",
+        "for rtx",
+        "for nvidia"
       ],
-      "cat": "console"
+      "allow": [
+        "console",
+        "system",
+        "bundle"
+      ]
     },
     {
       "query": "steam deck oled",
@@ -224,13 +253,20 @@
         "steam deck",
         "oled"
       ],
+      "cat": "handheld",
       "not": [
+        "lcd",
+        "64gb",
+        "256gb",
+        "skin",
+        "skins",
+        "for parts"
+      ],
+      "acc": [
         "controller",
         "controllers",
         "dualsense",
         "dualshock",
-        "portal",
-        "remote",
         "headset",
         "headphones",
         "game",
@@ -238,41 +274,46 @@
         "charging",
         "charger",
         "stand",
-        "skin",
-        "skins",
-        "cover",
-        "faceplate",
-        "plates",
-        "case",
-        "vr",
-        "psvr",
-        "psvr2",
-        "camera",
         "dock",
         "joy-con",
         "joycon",
         "joy con",
         "grip",
-        "screen protector",
         "bag",
         "sd card",
-        "cable",
-        "only",
-        "box",
-        "edge",
+        "case",
+        "carrying",
+        "cover",
+        "screen protector",
         "stick",
         "sticks",
-        "wheel",
         "keyboard",
         "mouse",
-        "lcd",
-        "64gb",
-        "256gb"
+        "camera",
+        "for switch",
+        "for nintendo switch",
+        "for ps5",
+        "for playstation",
+        "for steam deck",
+        "for the steam deck",
+        "compatible with",
+        "nitrodeck",
+        "crkd",
+        "for rtx",
+        "for nvidia"
       ],
-      "cat": "handheld"
+      "allow": [
+        "console",
+        "handheld",
+        "512gb",
+        "512",
+        "1tb",
+        "bundle"
+      ]
     }
   ],
   "min_profit": 40,
   "max_hubs": 3,
-  "hub_join_km": 35
+  "hub_join_km": 35,
+  "comp_listings": 40
 }
