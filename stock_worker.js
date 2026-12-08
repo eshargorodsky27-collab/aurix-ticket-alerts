@@ -607,11 +607,13 @@ const PANELS = {
     ],
   },
   clearance: {
-    channel: "1579572954281414666", color: 0xef4444, title: "🏷️ Clearance for YOU",
-    intro: "Home Depot and Target clearance at stores near Colts Neck, NJ. Get @pinged only for what you want.",
+    channel: "1579572954281414666", color: 0xef4444, title: "🏷️ Clearance near YOU",
+    intro: "Home Depot and Target clearance (50%+ off) at stores **near you**. Set your ZIP and the bot also checks the stores in your area, then @pings you only for what you want within your driving range.",
     fields: [
-      { id: "kw", label: "What are you looking for? (comma separated)", ph: "dewalt, milwaukee, grill, christmas", req: true, max: 300 },
-      { id: "pct", label: "Minimum % off (optional)", ph: "50", req: false, max: 3 },
+      { id: "zip", label: "Your ZIP code", ph: "07722", req: true, max: 5 },
+      { id: "miles", label: "How far will you drive? (miles, 5-60)", ph: "20", req: true, max: 2 },
+      { id: "kw", label: "What are you looking for? (blank = anything)", ph: "dewalt, milwaukee, grill, christmas", req: false, max: 300 },
+      { id: "pct", label: "Minimum % off (optional)", ph: "70", req: false, max: 3 },
       { id: "max", label: "Max price $ (optional)", ph: "300", req: false, max: 6 },
     ],
   },
@@ -619,8 +621,14 @@ const PANELS = {
 const csv = (s) => String(s || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 const num = (s) => { const n = parseFloat(String(s || "").replace(/[^\d.]/g, "")); return isFinite(n) && n > 0 ? n : null; };
 async function pfUsers(env, feed) { return (await env.SUBS.get(`pf:${feed}`, "json")) || {}; }
+function miles(aLat, aLon, bLat, bLon) {
+  const p = Math.PI / 180;
+  const h = Math.sin((bLat - aLat) * p / 2) ** 2 + Math.cos(aLat * p) * Math.cos(bLat * p) * Math.sin((bLon - aLon) * p / 2) ** 2;
+  return 7918 * Math.asin(Math.sqrt(h));
+}
 function pfMatch(feed, u, item) {
   if (!u || u.paused) return false;
+  if (u.lat != null && item.lat != null && miles(u.lat, u.lon, item.lat, item.lon) > (u.miles || 20)) return false;
   const text = `${item.text || ""} ${item.title || ""} ${item.extra || ""}`.toLowerCase();
   if (u.max && !(item.price > 0 && item.price <= u.max)) return false;
   if (u.pct && !(item.pct >= u.pct)) return false;
@@ -635,6 +643,8 @@ function pfMatch(feed, u, item) {
 function pfSummary(feed, u) {
   if (!u) return "You haven't set any filters here yet. Tap **🎯 Set my filters**.";
   const p = [];
+  if (u.zip) p.push(`📍 **${u.place || u.zip}** (${u.zip}) · stores within **${u.miles} mi**`);
+  if (feed === "clearance" && !(u.kw || []).length) p.push("🔎 Looking for: anything");
   if (u.airports) p.push(`🛫 From: **${u.airports.map((a) => a.toUpperCase()).join(", ")}**`);
   if (u.dest?.length) p.push(`🌍 To: ${u.dest.join(", ")}`);
   if (u.kw?.length) p.push(`🔎 Looking for: ${u.kw.join(", ")}`);
@@ -690,13 +700,25 @@ async function handlePanel(interaction, env) {
       const unknown = u.airports.filter((a) => !AIRPORTS[a.toUpperCase()]);
       if (unknown.length) u.note = `I'll match ${unknown.map((a) => a.toUpperCase()).join(", ")} by code only.`;
     }
+    if ("zip" in v) {
+      if (!/^\d{5}$/.test(v.zip)) return eph("That ZIP doesn't look right. Use 5 digits, like 07722.");
+      const g = await fetch(`https://api.zippopotam.us/us/${v.zip}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const pl = g?.places?.[0];
+      if (!pl) return eph(`I couldn't find ZIP **${v.zip}**. Double-check it and try again.`);
+      Object.assign(u, { zip: v.zip, place: `${pl["place name"]}, ${pl["state abbreviation"]}`, lat: Number(pl.latitude), lon: Number(pl.longitude),
+        miles: Math.max(5, Math.min(60, parseInt(v.miles, 10) || 20)) });
+    }
     if ("dest" in v) u.dest = csv(v.dest);
-    if ("kw" in v) { u.kw = csv(v.kw).slice(0, 25); if (!u.kw.length) return eph("Add at least one thing you're looking for."); }
+    if ("kw" in v) {
+      u.kw = csv(v.kw).slice(0, 25);
+      if (!u.kw.length && !u.zip) return eph("Add at least one thing you're looking for.");
+    }
     if (v.pct) u.pct = Math.min(95, num(v.pct) || 0) || undefined;
     if (v.max) u.max = num(v.max) || undefined;
     users[uid] = u;
     await save();
-    return eph(`✅ Saved!\n${pfSummary(feed, u)}${u.note ? `\n_${u.note}_` : ""}`);
+    const extra = feed === "clearance" ? "\n\nYour area's stores get checked starting with the next daily clearance scan (about 8:45 AM)." : "";
+    return eph(`✅ Saved!\n${pfSummary(feed, u)}${u.note ? `\n_${u.note}_` : ""}${extra}`);
   }
   if (interaction.type === 3 && action === "me") return eph(pfSummary(feed, me));
   if (interaction.type === 3 && action === "pause") {
@@ -848,6 +870,11 @@ export default {
       if (!PANELS[body.feed] || !env.SUBS) return json({ pings: (body.items || []).map(() => []) });
       const users = Object.entries(await pfUsers(env, body.feed));
       return json({ pings: (body.items || []).map((it) => users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id).slice(0, 50)) });
+    }
+    if (request.method === "POST" && url.pathname === "/pf-users") {
+      const body = await signedJson(request, env);
+      if (!body || !PANELS[body.feed]) return new Response("forbidden", { status: 403 });
+      return json({ users: await pfUsers(env, body.feed) });
     }
     if (request.method === "POST" && url.pathname === "/pf-panel") {
       const body = await signedJson(request, env);

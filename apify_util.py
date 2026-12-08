@@ -159,3 +159,35 @@ def notify(feed, items):
             print(f"[info] alerts DMs for {feed}: {r.read().decode()[:80]}")
     except Exception as e:
         print(f"[warn] alerts notify ({feed}): {e}")
+
+
+# ---- location helpers (clearance + local flips) ----
+def km(a_lat, a_lon, b_lat, b_lon):
+    import math
+    p = math.pi / 180
+    h = (math.sin((b_lat - a_lat) * p / 2) ** 2 +
+         math.cos(a_lat * p) * math.cos(b_lat * p) * math.sin((b_lon - a_lon) * p / 2) ** 2)
+    return 12742 * math.asin(math.sqrt(h))
+
+
+_ZIP = {}
+
+
+def zip_point(z):
+    """US ZIP -> (lat, lon) via the free zippopotam.us lookup (cached per run)."""
+    z = str(z or "").strip()[:5]
+    if not z.isdigit() or len(z) != 5:
+        return None
+    if z not in _ZIP:
+        try:
+            with urllib.request.urlopen(f"https://api.zippopotam.us/us/{z}", timeout=10) as r:
+                p = json.loads(r.read().decode())["places"][0]
+            _ZIP[z] = (float(p["latitude"]), float(p["longitude"]))
+        except Exception:
+            _ZIP[z] = None
+    return _ZIP[z]
+
+
+def panel_users(feed):
+    """Members' saved filters for a channel panel (dict of user id -> settings)."""
+    return (worker_call("/pf-users", {"feed": feed}) or {}).get("users") or {}

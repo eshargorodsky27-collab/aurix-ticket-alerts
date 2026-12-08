@@ -14,7 +14,7 @@ max_posts items are posted.
 import os
 from datetime import datetime, timezone
 
-from apify_util import first, load_json, money, notify, pings_for, post_webhook, run_actor, save_json
+from apify_util import first, km, load_json, money, notify, panel_users, pings_for, post_webhook, run_actor, save_json, zip_point
 
 RETAILER = {
     "s_actors/home-depot-scraper": ("Home Depot", 0xF96302),
@@ -98,6 +98,22 @@ def channel_hook(ch):
     return os.environ.get(f"{ch}_WEBHOOK_URL"), (os.environ.get(f"{ch}_ROLE_ID") or None)
 
 
+def clearance_hubs(home, users, max_hubs, join_km):
+    """Home ZIP plus members' ZIPs (one per area) so each member's nearby stores get checked."""
+    hubs = [(home, zip_point(home))]
+    pts = [(u["zip"], (u["lat"], u["lon"])) for u in users.values()
+           if not u.get("paused") and u.get("zip") and u.get("lat") is not None]
+    # most crowded areas first, so the cap keeps the areas with the most members
+    pts.sort(key=lambda p: -sum(1 for q in pts if km(*p[1], *q[1]) <= join_km))
+    for z, pt in pts:
+        if len(hubs) >= max_hubs:
+            break
+        if any(h[1] and km(*pt, *h[1]) <= join_km for h in hubs):
+            continue
+        hubs.append((z, pt))
+    return [h[0] for h in hubs]
+
+
 def run_group(group):
     cfg = load_json("feeds_config.json", {})
     state = load_json("feeds_state.json", {"baselined": {}})
@@ -109,13 +125,19 @@ def run_group(group):
     routes = {k: [w.lower() for w in v] for k, v in cfg.get("routes", {}).items()} if group == "restocks" else {}
     zip_code = cfg.get("zip_code", "07722")
     max_stores = cfg.get("max_stores", 3)
+    hubs = [zip_code]
+    if group == "clearance":
+        # also check stores near members who set their ZIP on the #clearance panel
+        hubs = clearance_hubs(zip_code, panel_users("clearance"), cfg.get("max_hubs", 3), cfg.get("hub_join_km", 40))
+        print(f"[info] clearance store areas: {', '.join(hubs)}")
 
-    for job in cfg.get(group, []):
+    for job, hub in [(j, h) for j in cfg.get(group, []) for h in hubs]:
         if not job.get("enabled", True):
             continue
         actor = job["actor"]
-        payload = {"zipCode": zip_code, "maxStores": max_stores,
-                   "onlyChanges": True, "monitorName": job["monitor"], **job["input"]}
+        monitor = job["monitor"] if hub == zip_code else f"{job['monitor']}-{hub}"
+        payload = {**job["input"], "zipCode": hub, "maxStores": max_stores,
+                   "onlyChanges": True, "monitorName": monitor}
         try:
             rows = run_actor(actor, payload)
         except Exception as e:
@@ -123,11 +145,11 @@ def run_group(group):
             continue
         wanted = set(job.get("post_changes", []))
         hits = [r for r in rows if first(r, "change", default="new_item") in wanted]
-        first_run = job["monitor"] not in state["baselined"]
-        print(f"[info] {job['monitor']}: {len(rows)} rows, {len(hits)} postable"
+        first_run = monitor not in state["baselined"]
+        print(f"[info] {monitor}: {len(rows)} rows, {len(hits)} postable"
               f"{' (first run)' if first_run else ''}")
         if first_run:
-            state["baselined"][job["monitor"]] = datetime.now(timezone.utc).isoformat()
+            state["baselined"][monitor] = datetime.now(timezone.utc).isoformat()
             if job.get("baseline_silent", False):
                 continue
         # biggest discounts / closest stores first
@@ -158,6 +180,9 @@ def run_group(group):
                     "pct": money(first(r, "discountPercent")),
                     "text": f"{first(r, 'title', default='')} {store} {first(r, 'storeName', default='')} {first(r, 'storeCity', default='')}",
                     "extra": f"{store} · {first(r, 'storeName', default='online')}"}
+                pt = zip_point(first(r, "storeZip", "storeZipCode", "storePostalCode", "storeZIP")) or zip_point(hub)
+                if pt:  # where the store is, so members are only pinged for stores within their range
+                    item["lat"], item["lon"] = pt
                 post_webhook(webhook, build_embed(r, actor, change), job.get("username", "Aurix Deals"),
                              f"<@&{role}>" if ping else None, ping, users=pings_for(feed, [item])[0])
                 sent.setdefault(feed, []).append(item)
