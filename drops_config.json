@@ -4,11 +4,15 @@
     "enabled": true,
     "max_posts": 8,
     "input": {
-      "brands": ["jordan", "nike", "adidas", "new balance", "yeezy"],
+      "brands": [
+        "jordan",
+        "nike",
+        "adidas",
+        "new-balance"
+      ],
       "maxDaysAhead": 10,
       "maxResults": 25,
-      "includeImages": true,
-      "nikeMarketplace": "US"
+      "includeImages": true
     }
   },
   "amazon": {
