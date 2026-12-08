@@ -1205,6 +1205,17 @@ export default {
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("set:")) {
+      const act = String(interaction.data.custom_id).split(":")[1];
+      // saving touches many KV entries + a ZIP lookup: acknowledge now (Discord allows 3s), finish in the background
+      if (["locsave", "kwsave", "flysave", "wantsave", "pause", "reset"].includes(act)) {
+        ctx.waitUntil((async () => {
+          let data;
+          try { data = (await (await handleSettings(interaction, env)).json()).data || {}; }
+          catch (e) { data = { content: "Something went wrong saving that. Try again in a minute." }; console.log("settings error", e && e.stack); }
+          await editReply(env, interaction.token, { content: data.content || "✅ Saved.", components: data.components || [] });
+        })());
+        return json(act === "wantsave" ? { type: 6 } : { type: 5, data: { flags: 64 } });
+      }
       return handleSettings(interaction, env);
     }
     if (interaction.type === 5 && interaction.data?.custom_id === "pf:clearance:stockgo") {
