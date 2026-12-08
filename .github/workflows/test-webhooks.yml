@@ -1,0 +1,25 @@
+name: Test webhooks
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send a test message through every webhook
+        env:
+          PRICE_ERRORS_WEBHOOK_URL: ${{ secrets.PRICE_ERRORS_WEBHOOK_URL }}
+          CLEARANCE_WEBHOOK_URL: ${{ secrets.CLEARANCE_WEBHOOK_URL }}
+          RESTOCK_WEBHOOK_URL: ${{ secrets.RESTOCK_WEBHOOK_URL }}
+          TRAVEL_WEBHOOK_URL: ${{ secrets.TRAVEL_WEBHOOK_URL }}
+          GPU_WEBHOOK_URL: ${{ secrets.GPU_WEBHOOK_URL }}
+          POKEMON_WEBHOOK_URL: ${{ secrets.POKEMON_WEBHOOK_URL }}
+          SNEAKERS_WEBHOOK_URL: ${{ secrets.SNEAKERS_WEBHOOK_URL }}
+          AMAZON_WEBHOOK_URL: ${{ secrets.AMAZON_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python3 test_webhooks.py
