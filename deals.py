@@ -200,14 +200,14 @@ def build_embed(d, now):
     return e
 
 
-def post(url, embed, content=None, role_id=None):
+def post(url, embed, content=None, role_id=None, users=None):
+    users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
+    if users:
+        content = " ".join(x for x in [content, " ".join(f"<@{u}>" for u in users)] if x)
     body = {"username": "Aurix Price Errors", "embeds": [embed]}
     if content:
         body["content"] = content
-    if role_id:
-        body["allowed_mentions"] = {"roles": [role_id]}
-    else:
-        body["allowed_mentions"] = {"parse": []}
+    body["allowed_mentions"] = {"parse": [], "roles": [role_id] if role_id else [], "users": users}
     data = json.dumps(body).encode()
     for _ in range(3):
         req = urllib.request.Request(url, data=data, method="POST", headers={
@@ -270,14 +270,20 @@ def main():
         return
 
     sent = []
-    for d in hits:
+    try:
+        from apify_util import pings_for
+        who = pings_for("errors", [{"title": d["title"], "text": f"{d['title']} {d.get('store') or ''}",
+                                     "price": None} for d in hits]) if not args.dry_run else [[] for _ in hits]
+    except Exception:
+        who = [[] for _ in hits]
+    for d, users in zip(hits, who):
         embed = build_embed(d, now)
         ping = role and d["score"] >= cfg["ping_thumbs"]
         content = f"<@&{role}> big one" if ping else None
         if args.dry_run:
             print("  WOULD POST:", d["title"][:90], d["link"])
             continue
-        if post(webhook, embed, content, role if ping else None):
+        if post(webhook, embed, content, role if ping else None, users=users):
             state["posted"][d["id"]] = now.isoformat()
             sent.append(d)
         time.sleep(1)

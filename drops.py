@@ -196,7 +196,9 @@ def run_sneakers(cfg, state, dry):
                   f"| StockX ask {h['ask']} bid {h['bid']}" if h else "")
         else:
             hh = ebay.get(str(first(r, "sku", default="")).strip()) or match_hype(r, hype)
-            post_webhook(hook, sneaker_embed(r, is_today, hh), "Aurix Sneakers")
+            users = pings_for("sneakers", [{"title": str(first(r, "name", default="")), "price": money(first(r, "retailPrice")),
+                                            "text": " ".join(str(first(r, k, default="")) for k in ("name", "brand", "colorway", "sku"))}])[0]
+            post_webhook(hook, sneaker_embed(r, is_today, hh), "Aurix Sneakers", users=users)
             sent.append((r, is_today))
             time.sleep(1)
     notify("sneakers", [{"title": ("🚨 DROPS TODAY: " if t else "👟 ") + str(first(r, "name", default="Release")),

@@ -657,7 +657,10 @@ function pfMatch(feed, u, item) {
   const text = `${item.text || ""} ${item.title || ""} ${item.extra || ""}`.toLowerCase();
   if (u.max && !(item.price > 0 && item.price <= u.max)) return false;
   if (u.pct && !(item.pct >= u.pct)) return false;
-  const has = (phrase) => phrase.split(/\s+/).every((w) => text.includes(w));
+  const toks = text.split(/[^a-z0-9]+/).filter(Boolean);
+  // each word of a phrase must appear, allowing a typo or two in longer words (e.g. "dewlat" still finds "dewalt")
+  const hasWord = (w) => text.includes(w) || (matchLimit(w) > 0 && toks.some((t) => Math.abs(t.length - w.length) <= 2 && lev(t, w) <= matchLimit(w)));
+  const has = (phrase) => phrase.split(/\s+/).filter(Boolean).every(hasWord);
   if (feed === "flights") {
     const from = (u.airports || []).some((code) => (AIRPORTS[code.toUpperCase()] || [code]).some((w) => text.includes(w)));
     if (!from) return false;
@@ -767,6 +770,257 @@ async function handlePanel(interaction, env) {
     delete users[uid];
     await save();
     return eph("🗑️ Your filters for this channel are cleared.");
+  }
+  return eph("Unknown button.");
+}
+
+// ---------- #settings: one place for location + everything a member wants pings for ----------
+// Master profile in KV "prof:<uid>"; applyProfile() fans it out to the per-feed stores the
+// feeds already match against (lf:users, pf:<feed>). Typos are corrected on save (fixText) and
+// near-misses still match at ping time (fuzzy matching in pfMatch).
+const WANTS = [
+  { value: "lf:gpu", label: "Local flips: graphics cards", emoji: "📍" },
+  { value: "lf:console", label: "Local flips: consoles", emoji: "📍" },
+  { value: "lf:handheld", label: "Local flips: Steam Deck / Meta Quest", emoji: "📍" },
+  { value: "lf:apple", label: "Local flips: iPhone / MacBook / Apple Watch", emoji: "📍" },
+  { value: "pokemon", label: "Pokémon TCG restocks + deals", emoji: "🎴" },
+  { value: "restocks", label: "Restocks near me (my restock keywords)", emoji: "🔄" },
+  { value: "clearance", label: "Clearance near me (my clearance keywords)", emoji: "🏷️" },
+  { value: "errors", label: "Price errors", emoji: "🚨" },
+  { value: "gpu", label: "GPU deals", emoji: "🖥️" },
+  { value: "sneakers", label: "Sneaker drops + deals", emoji: "👟" },
+  { value: "amazon", label: "Amazon deals (my Amazon keywords)", emoji: "🛒" },
+  { value: "flights", label: "Flight deals from my airports", emoji: "✈️" },
+];
+const PING_FEEDS = new Set(["flights", "amazon", "clearance", "restocks", "pokemon", "gpu", "sneakers", "errors"]);
+const VOCAB = ("dewalt milwaukee ryobi makita bosch craftsman ridgid husky kobalt stanley yeti weber traeger blackstone grill grills " +
+  "christmas halloween lights tools drill impact saw mower trimmer blower snowblower generator compressor vacuum dyson shark roomba " +
+  "kitchenaid ninja instant keurig nespresso vitamix airpods iphone ipad macbook apple watch samsung galaxy pixel sony bose beats " +
+  "headphones speaker tv television monitor laptop playstation ps5 xbox nintendo switch steam deck oled meta quest rtx radeon nvidia " +
+  "graphics card gpu pokemon tcg booster elite trainer box etb pack bundle collection tin lego technic starwars marvel funko jordan nike " +
+  "adidas yeezy dunk samba balance asics converse vans hoka stanley cup tumbler toys games console controller penny hidden clearance " +
+  "final markdown camera gopro drone dji printer ink garmin fitbit kindle echo ring nest arlo tesla bike scooter").split(" ");
+const CITY_AIRPORT = { newark: "EWR", "new york": "NYC", nyc: "NYC", manhattan: "NYC", brooklyn: "NYC", queens: "NYC", philly: "PHL",
+  philadelphia: "PHL", boston: "BOS", dc: "DCA", washington: "DCA", baltimore: "BWI", laguardia: "LGA", jfk: "JFK", kennedy: "JFK" };
+
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+const typoLimit = (w) => (w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0);
+const matchLimit = (w) => (w.length >= 9 ? 2 : w.length >= 6 ? 1 : 0); // stricter at ping time: "lego" must not match "logo"
+function fixWord(w, fixes) {
+  if (!w || /\d/.test(w) || VOCAB.includes(w) || typoLimit(w) === 0) return w;
+  if (VOCAB.includes(w.replace(/e?s$/, ""))) return w; // plural of a known word ("cards", "grills") is fine
+  let best = null, bestD = 99;
+  for (const v of VOCAB) {
+    if (Math.abs(v.length - w.length) > 2) continue;
+    const dd = lev(w, v);
+    if (dd < bestD) { best = v; bestD = dd; }
+  }
+  if (best && bestD <= typoLimit(w)) { if (best !== w) fixes.push(`${w} → ${best}`); return best; }
+  return w;
+}
+// "dewlat, pokemn cards" -> ["dewalt", "pokemon cards"], recording what was fixed
+function fixList(s, fixes) {
+  return String(s || "").toLowerCase().replace(/[;\n|/]+/g, ",").split(",")
+    .map((p) => p.replace(/[^a-z0-9 .'&+-]/g, " ").split(/\s+/).filter(Boolean).map((w) => fixWord(w, fixes)).join(" "))
+    .filter(Boolean).slice(0, 25);
+}
+function fixAirports(s, fixes) {
+  const out = [];
+  for (const raw of String(s || "").split(/[,;/]+|\s+and\s+/i).map((x) => x.trim()).filter(Boolean)) {
+    const up = raw.toUpperCase().replace(/[^A-Z]/g, "");
+    const low = raw.toLowerCase().trim();
+    if (AIRPORTS[up]) { out.push(up); continue; }
+    if (CITY_AIRPORT[low]) { fixes.push(`${raw} → ${CITY_AIRPORT[low]}`); out.push(CITY_AIRPORT[low]); continue; }
+    let hit = null;
+    for (const [code, names] of Object.entries(AIRPORTS)) {
+      if (names.some((n) => n.length >= 4 && lev(low, n) <= typoLimit(n))) { hit = code; break; }
+    }
+    if (!hit) for (const [city, code] of Object.entries(CITY_AIRPORT)) if (city.length >= 4 && lev(low, city) <= typoLimit(city)) { hit = code; break; }
+    if (!hit && up.length === 3) {
+      const near = Object.keys(AIRPORTS).filter((c) => c.length === 3 && lev(up, c) === 1);
+      hit = near.length === 1 ? near[0] : up; // one letter off a known airport: fix it; otherwise keep the code as typed
+    }
+    if (hit) { if (hit !== up) fixes.push(`${raw} → ${hit}`); out.push(hit); }
+  }
+  return [...new Set(out)].slice(0, 6);
+}
+function fixZip(s, fixes) {
+  const dgt = String(s || "").replace(/\D/g, "");
+  if (dgt.length === 5) return dgt;
+  if (dgt.length === 4 || dgt.length === 3) { const z = dgt.padStart(5, "0"); fixes.push(`${s} → ${z} (leading zeros)`); return z; }
+  if (dgt.length > 5) { const z = dgt.slice(0, 5); fixes.push(`${s} → ${z}`); return z; }
+  return "";
+}
+const firstNum = (s) => { const m = String(s || "").match(/\d+(\.\d+)?/); return m ? Number(m[0]) : null; };
+
+async function getProfile(env, uid) {
+  const p = await env.SUBS.get(`prof:${uid}`, "json");
+  if (p) return p;
+  // first visit: import anything they set on the old per-channel panels
+  const lf = ((await env.SUBS.get("lf:users", "json")) || {})[uid];
+  const pc = {};
+  for (const f of ["clearance", "amazon", "flights"]) pc[f] = (await pfUsers(env, f))[uid];
+  const loc = lf?.zip ? lf : pc.clearance?.zip ? pc.clearance : null;
+  return {
+    zip: loc?.zip, place: loc?.place, lat: loc?.lat, lon: loc?.lon, miles: loc?.miles || 25,
+    want: [...(lf ? (lf.cats?.length ? lf.cats : ["gpu", "console", "handheld", "apple"]).map((c) => `lf:${c}`) : []),
+      ...["clearance", "amazon", "flights"].filter((f) => pc[f])],
+    kw: { amazon: pc.amazon?.kw || [], clearance: pc.clearance?.kw || [], restocks: [] },
+    pct: pc.amazon?.pct || pc.clearance?.pct, minProfit: lf?.minProfit ?? 40,
+    airports: pc.flights?.airports || [], dest: pc.flights?.dest || [], flightMax: pc.flights?.max, paused: false,
+  };
+}
+async function applyProfile(env, uid, p) {
+  await env.SUBS.put(`prof:${uid}`, JSON.stringify(p));
+  if (p.zip) await env.SUBS.put(`zip:${uid}`, p.zip);
+  const loc = p.lat != null ? { zip: p.zip, place: p.place, lat: p.lat, lon: p.lon, miles: p.miles } : {};
+  const want = new Set(p.want || []);
+  // local flips
+  const lf = (await env.SUBS.get("lf:users", "json")) || {};
+  const cats = [...want].filter((x) => x.startsWith("lf:")).map((x) => x.slice(3));
+  if (cats.length && p.lat != null) lf[uid] = { ...loc, miles: Math.min(p.miles || 25, 100), cats, minProfit: p.minProfit ?? 40, paused: !!p.paused, at: Date.now() };
+  else delete lf[uid];
+  await env.SUBS.put("lf:users", JSON.stringify(lf));
+  // every other feed
+  const per = {
+    clearance: { ...loc, kw: p.kw?.clearance || [], pct: p.pct, max: p.max },
+    restocks: { ...loc, kw: p.kw?.restocks || [] },
+    pokemon: { ...loc }, gpu: {}, sneakers: {}, errors: {},
+    amazon: { kw: p.kw?.amazon || [], pct: p.pct, max: p.max },
+    flights: { airports: p.airports || [], dest: p.dest || [], max: p.flightMax },
+  };
+  for (const [feed, entry] of Object.entries(per)) {
+    const users = await pfUsers(env, feed);
+    const ok = want.has(feed) && (feed !== "flights" || (p.airports || []).length) && (feed !== "restocks" || (p.kw?.restocks || []).length);
+    if (ok) users[uid] = { ...entry, paused: !!p.paused, at: Date.now() };
+    else delete users[uid];
+    await env.SUBS.put(`pf:${feed}`, JSON.stringify(users));
+  }
+}
+function profileSummary(p) {
+  const W = (v) => WANTS.find((x) => x.value === v);
+  const lines = [];
+  lines.push(p.zip ? `📍 **${p.place || p.zip}** (${p.zip}) · within **${p.miles} mi**` : "📍 Location: **not set** (tap 📍 Location)");
+  lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => W(v)?.label || v).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
+  if (p.kw?.amazon?.length) lines.push(`🛒 Amazon: ${p.kw.amazon.join(", ")}`);
+  if (p.kw?.clearance?.length) lines.push(`🏷️ Clearance: ${p.kw.clearance.join(", ")}`);
+  if (p.kw?.restocks?.length) lines.push(`🔄 Restocks: ${p.kw.restocks.join(", ")}`);
+  if (p.pct) lines.push(`📉 At least ${p.pct}% off (Amazon + clearance)`);
+  if ((p.want || []).some((v) => v.startsWith("lf:"))) lines.push(`💰 Local flips: at least $${p.minProfit ?? 40} profit`);
+  if ((p.airports || []).length) lines.push(`✈️ From ${p.airports.join(", ")}${p.dest?.length ? ` to ${p.dest.join(", ")}` : ""}${p.flightMax ? ` under $${p.flightMax}` : ""}`);
+  const warn = [];
+  if ((p.want || []).some((v) => v.startsWith("lf:") || v === "clearance" || v === "restocks" || v === "pokemon") && !p.zip) warn.push("set your 📍 location so nearby deals can find you");
+  if ((p.want || []).includes("flights") && !(p.airports || []).length) warn.push("add your ✈️ airports");
+  if ((p.want || []).includes("restocks") && !(p.kw?.restocks || []).length) warn.push("add 🔎 restock keywords");
+  if (warn.length) lines.push(`⚠️ To finish: ${warn.join("; ")}`);
+  lines.push(p.paused ? "⏸ All pings **paused**" : "🔔 Pings **on**");
+  return lines.join("\n");
+}
+function settingsPanel() {
+  return {
+    embeds: [{ title: "⚙️ Your Aurix settings", color: 0x5865f2, description: [
+      "Set this up once and Aurix @pings you **only** for deals near you that you actually want, in every channel.",
+      "", "**1. 📍 Location**: your ZIP and how far you'll drive (local flips, clearance, restocks, Pokémon, `/stock`)",
+      "**2. 🔔 What to ping me for**: pick the channels and categories you care about",
+      "**3. 🔎 Keywords & limits**: what you shop for, min % off, min flip profit",
+      "**4. ✈️ Flights**: home airports and where you want to go", "",
+      "Typos are fine: `dewlat`, `pokemn`, `newark` and `7722` all get fixed for you.",
+      "Only you can see your settings. **⏸ Pause** stops all pings without losing anything.",
+    ].join("\n") }],
+    components: [
+      { type: 1, components: [
+        { type: 2, style: 1, custom_id: "set:loc", label: "Location", emoji: { name: "📍" } },
+        { type: 2, style: 1, custom_id: "set:want", label: "What to ping me for", emoji: { name: "🔔" } },
+        { type: 2, style: 1, custom_id: "set:kw", label: "Keywords & limits", emoji: { name: "🔎" } },
+        { type: 2, style: 1, custom_id: "set:fly", label: "Flights", emoji: { name: "✈️" } },
+      ] },
+      { type: 1, components: [
+        { type: 2, style: 2, custom_id: "set:me", label: "My settings", emoji: { name: "📋" } },
+        { type: 2, style: 2, custom_id: "set:pause", label: "Pause / resume", emoji: { name: "⏸️" } },
+        { type: 2, style: 3, custom_id: "pf:clearance:stock", label: "Check stock near me", emoji: { name: "📦" } },
+        { type: 2, style: 4, custom_id: "set:reset", label: "Reset", emoji: { name: "🗑️" } },
+      ] },
+    ],
+  };
+}
+async function handleSettings(interaction, env) {
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Personal pings are a **Premium** perk. Grab Premium in #get-started.");
+  const uid = interaction.member?.user?.id || interaction.user?.id;
+  const action = String(interaction.data.custom_id).split(":")[1];
+  const p = await getProfile(env, uid);
+  const field = (id, label, value, ph, max, req = false, long = false) => ({ type: 1, components: [{
+    type: 4, custom_id: id, label, style: long ? 2 : 1, required: req, max_length: max, placeholder: ph,
+    value: value != null && String(value) !== "" ? String(value).slice(0, max) : undefined }] });
+  const vals = () => Object.fromEntries(interaction.data.components.map((r) => [r.components[0].custom_id, String(r.components[0].value || "").trim()]));
+  const done = async (fixes, extra = "") => {
+    await applyProfile(env, uid, p);
+    return eph(`✅ Saved!${fixes.length ? `\n✏️ Fixed: ${fixes.join(" · ")}` : ""}\n\n${profileSummary(p)}${extra}`);
+  };
+
+  if (interaction.type === 3 && action === "loc") return json({ type: 9, data: { custom_id: "set:locsave", title: "Your location", components: [
+    field("zip", "ZIP code", p.zip, "07722", 10, true), field("miles", "How far will you drive? (miles)", p.miles, "25", 6, true)] } });
+  if (interaction.type === 5 && action === "locsave") {
+    const v = vals(), fixes = [];
+    const zip = fixZip(v.zip, fixes);
+    if (!zip) return eph(`I couldn't read a ZIP from "${v.zip}". Use 5 digits, like 07722.`);
+    const g = await fetch(`https://api.zippopotam.us/us/${zip}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const pl = g?.places?.[0];
+    if (!pl) return eph(`ZIP **${zip}** doesn't exist. Double-check it.`);
+    Object.assign(p, { zip, place: `${pl["place name"]}, ${pl["state abbreviation"]}`, lat: Number(pl.latitude), lon: Number(pl.longitude),
+      miles: Math.max(5, Math.min(100, Math.round(firstNum(v.miles) || 25))) });
+    return done(fixes, (p.want || []).length ? "" : "\n\nNext: tap **🔔 What to ping me for**.");
+  }
+  if (interaction.type === 3 && action === "want") return eph("Pick everything you want pings for (deselect to stop):", { components: [{ type: 1, components: [{
+    type: 3, custom_id: "set:wantsave", placeholder: "Choose what to get pinged for", min_values: 0, max_values: WANTS.length,
+    options: WANTS.map((o) => ({ label: o.label, value: o.value, emoji: { name: o.emoji }, default: (p.want || []).includes(o.value) })) }] }] });
+  if (interaction.type === 3 && action === "wantsave") {
+    p.want = interaction.data.values || [];
+    await applyProfile(env, uid, p);
+    return json({ type: 7, data: { content: `✅ Saved!\n\n${profileSummary(p)}`, components: [] } });
+  }
+  if (interaction.type === 3 && action === "kw") return json({ type: 9, data: { custom_id: "set:kwsave", title: "Keywords & limits", components: [
+    field("amazon", "Amazon: what are you shopping for?", (p.kw?.amazon || []).join(", "), "airpods, lego, ps5 controller", 300, false, true),
+    field("clearance", "Clearance: what do you want? (blank = all)", (p.kw?.clearance || []).join(", "), "dewalt, grill, penny item", 300, false, true),
+    field("restocks", "Restocks: items to watch near you", (p.kw?.restocks || []).join(", "), "pokemon etb, ps5, rtx 5090", 300, false, true),
+    field("pct", "Minimum % off (Amazon + clearance)", p.pct, "40", 4),
+    field("profit", "Local flips: minimum profit $", p.minProfit ?? 40, "40", 6)] } });
+  if (interaction.type === 5 && action === "kwsave") {
+    const v = vals(), fixes = [];
+    p.kw = { amazon: fixList(v.amazon, fixes), clearance: fixList(v.clearance, fixes), restocks: fixList(v.restocks, fixes) };
+    const pct = firstNum(v.pct); p.pct = pct ? Math.min(95, Math.round(pct)) : undefined;
+    const prof = firstNum(v.profit); p.minProfit = prof != null ? Math.min(5000, Math.round(prof)) : 40;
+    const add = [["amazon", p.kw.amazon.length], ["restocks", p.kw.restocks.length], ["clearance", p.kw.clearance.length]]
+      .filter(([f, n]) => n && !(p.want || []).includes(f)).map(([f]) => f);
+    p.want = [...new Set([...(p.want || []), ...add])]; // typing keywords = you want those pings
+    return done(fixes);
+  }
+  if (interaction.type === 3 && action === "fly") return json({ type: 9, data: { custom_id: "set:flysave", title: "Flight deals", components: [
+    field("airports", "Home airports (codes or cities)", (p.airports || []).join(", "), "EWR, JFK or Newark, Philly", 80, true),
+    field("dest", "Where to? (optional, comma separated)", (p.dest || []).join(", "), "Japan, Europe, Miami", 200, false, true),
+    field("max", "Max round-trip price $ (optional)", p.flightMax, "450", 6)] } });
+  if (interaction.type === 5 && action === "flysave") {
+    const v = vals(), fixes = [];
+    p.airports = fixAirports(v.airports, fixes);
+    if (!p.airports.length) return eph(`I couldn't find an airport in "${v.airports}". Try codes like EWR, JFK, PHL or a city like Newark.`);
+    p.dest = fixList(v.dest, fixes); p.flightMax = firstNum(v.max) || undefined;
+    p.want = [...new Set([...(p.want || []), "flights"])];
+    return done(fixes);
+  }
+  if (interaction.type === 3 && action === "me") return eph(profileSummary(p));
+  if (interaction.type === 3 && action === "pause") { p.paused = !p.paused; await applyProfile(env, uid, p); return eph(p.paused ? "⏸ All pings paused. Tap again to resume." : "🔔 Pings resumed."); }
+  if (interaction.type === 3 && action === "reset") {
+    const blank = { want: [], kw: {}, airports: [], dest: [], paused: false };
+    await applyProfile(env, uid, blank);
+    await env.SUBS.delete(`prof:${uid}`);
+    return eph("🗑️ All your settings are cleared.");
   }
   return eph("Unknown button.");
 }
@@ -903,9 +1157,15 @@ export default {
     if (request.method === "POST" && url.pathname === "/match") {
       const body = await signedJson(request, env);
       if (!body) return new Response("forbidden", { status: 403 });
-      if (!PANELS[body.feed] || !env.SUBS) return json({ pings: (body.items || []).map(() => []) });
+      if (!PING_FEEDS.has(body.feed) || !env.SUBS) return json({ pings: (body.items || []).map(() => []) });
       const users = Object.entries(await pfUsers(env, body.feed));
       return json({ pings: (body.items || []).map((it) => users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id).slice(0, 50)) });
+    }
+    if (request.method === "POST" && url.pathname === "/settings-panel") {
+      const body = await signedJson(request, env);
+      if (!body || !/^\d{15,22}$/.test(String(body.channel || ""))) return new Response("forbidden", { status: 403 });
+      const res = await botPost(env, body.channel, settingsPanel());
+      return json({ ok: res.ok, err: res.err, id: res.message?.id });
     }
     if (request.method === "POST" && url.pathname === "/pf-users") {
       const body = await signedJson(request, env);
@@ -944,6 +1204,9 @@ export default {
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("bad signature", { status: 401 });
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
+    if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("set:")) {
+      return handleSettings(interaction, env);
+    }
     if (interaction.type === 5 && interaction.data?.custom_id === "pf:clearance:stockgo") {
       if (!(await isAllowed(interaction, env))) return eph("🔒 Stock checks are a **Premium** perk. Grab Premium in #get-started.");
       const v = Object.fromEntries(interaction.data.components.map((r) => [r.components[0].custom_id, String(r.components[0].value || "").trim()]));
