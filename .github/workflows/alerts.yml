@@ -34,6 +34,7 @@ jobs:
         env:
           PRICE_ERRORS_WEBHOOK_URL: ${{ secrets.PRICE_ERRORS_WEBHOOK_URL }}
           PRICE_ERRORS_ROLE_ID: ${{ secrets.PRICE_ERRORS_ROLE_ID }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}   # only used to sign personal /alerts DMs
         run: python3 deals.py
 
       - name: Save state
@@ -44,5 +45,6 @@ jobs:
             git config user.email "aurix-bot@users.noreply.github.com"
             git add state.json deals_state.json
             git commit -m "update alert state [skip ci]"
+            git pull --rebase
             git push
           fi
