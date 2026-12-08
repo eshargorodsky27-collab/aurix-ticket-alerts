@@ -1,9 +1,7 @@
 name: Clearance and restock feeds
 
 on:
-  schedule:
-    - cron: "17 0-2,13-23 * * *"   # restocks hourly 8 AM-10 PM New York (fits Apify Starter $19)
-    - cron: "41 13 * * *"     # clearance once a day (about 8-9 AM New York time)
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch:
     inputs:
       feed:

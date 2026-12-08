@@ -1,8 +1,7 @@
 name: Local flips (Facebook Marketplace under eBay value)
 
 on:
-  schedule:
-    - cron: "27 13,23 * * *"   # about 8 AM and 6 PM New York
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch: {}
 
 permissions:

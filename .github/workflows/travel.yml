@@ -1,8 +1,7 @@
 name: Flight and travel deals
 
 on:
-  schedule:
-    - cron: "23 * * * *"   # every hour (free sources, no Apify cost)
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch: {}
 
 permissions:

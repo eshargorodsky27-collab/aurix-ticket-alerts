@@ -1,8 +1,7 @@
 name: Sneaker drops and Amazon deals (Apify)
 
 on:
-  schedule:
-    - cron: "37 14 */2 * *"   # every other day ~9-10 AM New York (fits Apify free $5); daily on Starter: "37 14 * * *"
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch:
     inputs:
       which:

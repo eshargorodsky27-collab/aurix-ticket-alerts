@@ -1,8 +1,7 @@
 name: Weekly recap
 
 on:
-  schedule:
-    - cron: "7 23 * * 0"   # Sundays about 6 PM New York
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch:
     inputs:
       dry_run:

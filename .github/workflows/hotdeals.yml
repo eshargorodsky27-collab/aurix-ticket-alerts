@@ -1,8 +1,7 @@
 name: Category deals (GPU, Pokemon, sneakers, Amazon)
 
 on:
-  schedule:
-    - cron: "47 * * * *"   # every hour (free Slickdeals feeds, no Apify cost)
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch: {}
 
 permissions:

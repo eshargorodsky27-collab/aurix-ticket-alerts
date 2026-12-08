@@ -1,8 +1,7 @@
 name: Aurix alerts
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"   # every 15 minutes (GitHub may delay a few minutes)
+  # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
   workflow_dispatch: {}      # lets you run it by hand from the Actions tab
 
 permissions:
