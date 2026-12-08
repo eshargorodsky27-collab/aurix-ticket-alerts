@@ -1,13 +1,16 @@
-name: Post filter panels
+name: Post panels
 
 on:
   workflow_dispatch:
     inputs:
-      feed:
-        description: "Which channel's panel to post"
+      what:
+        description: "settings = main panel, pointers = note in each deal channel"
         type: choice
-        default: all
-        options: [all, flights, amazon, clearance, local-flips]
+        default: settings
+        options: [settings, pointers, flights, amazon, clearance, local-flips]
+      channel:
+        description: "#settings channel ID (for settings and pointers)"
+        required: false
 
 jobs:
   run:
@@ -17,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Post panel
+      - name: Post
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-        run: python3 panel.py ${{ inputs.feed }}
+        run: python3 panel.py ${{ inputs.what }} ${{ inputs.channel }}
