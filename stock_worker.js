@@ -526,7 +526,12 @@ const LF_CATS = [
   { value: "gpu", label: "Graphics cards", description: "RTX 4090, 4080, 4070, 3080" },
   { value: "console", label: "Consoles", description: "PS5, Xbox Series X, Switch OLED" },
   { value: "handheld", label: "Handhelds & VR", description: "Steam Deck OLED, Meta Quest 3" },
-  { value: "apple", label: "Apple", description: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra" },
+  { value: "tools", label: "Power tools", description: "Milwaukee, DeWalt, Festool" },
+  { value: "home", label: "Home", description: "Dyson, KitchenAid, Vitamix" },
+  { value: "outdoor", label: "Outdoor", description: "YETI, Traeger, snowblowers, EGO" },
+  { value: "golf", label: "Golf", description: "TaylorMade + Callaway drivers" },
+  { value: "lego", label: "LEGO (sealed)", description: "Exact set number" },
+  { value: "pokemon", label: "Pokémon (sealed)", description: "ETBs + booster boxes" },
 ];
 const LF_CHANNEL = "1579698597325180928";
 
@@ -782,7 +787,12 @@ const WANTS = [
   { value: "lf:gpu", group: "local", label: "Local flips · GPUs", desc: "RTX 4090/4080/4070/3080 on Marketplace under eBay value", emoji: "🖥️" },
   { value: "lf:console", group: "local", label: "Local flips · Consoles", desc: "PS5, Xbox Series X, Switch OLED", emoji: "🎮" },
   { value: "lf:handheld", group: "local", label: "Local flips · Handhelds & VR", desc: "Steam Deck OLED, Meta Quest 3", emoji: "🕹️" },
-  { value: "lf:apple", group: "local", label: "Local flips · Apple", desc: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra", emoji: "🍎" },
+  { value: "lf:tools", group: "local", label: "Local flips · Power tools", desc: "Milwaukee + DeWalt combo kits, Festool", emoji: "🛠️" },
+  { value: "lf:home", group: "local", label: "Local flips · Home", desc: "Dyson vacuums, KitchenAid mixers, Vitamix", emoji: "🏠" },
+  { value: "lf:outdoor", group: "local", label: "Local flips · Outdoor", desc: "YETI coolers, Traeger grills, snowblowers, EGO mowers", emoji: "🌲" },
+  { value: "lf:golf", group: "local", label: "Local flips · Golf", desc: "TaylorMade + Callaway drivers", emoji: "⛳" },
+  { value: "lf:lego", group: "local", label: "Local flips · LEGO (sealed)", desc: "Sealed sets, priced by exact set number", emoji: "🧱" },
+  { value: "lf:pokemon", group: "local", label: "Local flips · Pokémon (sealed)", desc: "Sealed ETBs + booster boxes with a real listed price", emoji: "🎴" },
   { value: "pokemon", group: "stores", label: "Pokémon TCG near me", desc: "ETBs, booster bundles and card deals near you", emoji: "🎴" },
   { value: "clearance", group: "stores", label: "Clearance near me", desc: "Home Depot + Target clearance near you (your keywords)", emoji: "🏷️" },
   { value: "restocks", group: "stores", label: "Restocks near me", desc: "What you list in Keywords, back in stock near you", emoji: "🔄" },
@@ -909,6 +919,7 @@ async function getProfile(env, uid) {
   };
 }
 async function applyProfile(env, uid, p) {
+  p.want = (p.want || []).filter((v) => WANTS.some((o) => o.value === v)); // drop retired options (e.g. Apple)
   await env.SUBS.put(`prof:${uid}`, JSON.stringify(p));
   if (p.zip) await env.SUBS.put(`zip:${uid}`, p.zip);
   const loc = p.lat != null ? { zip: p.zip, place: p.place, lat: p.lat, lon: p.lon, miles: p.miles } : {};
@@ -1073,7 +1084,7 @@ function dueWorkflows(d) {
   if (q === 15) runs.push(["travel.yml", {}]);                          // hourly
   if (q === 15 && (h <= 2 || h >= 13)) runs.push(["deal-feeds.yml", { feed: "restocks" }]); // 8 AM-10 PM ET
   if (q === 45 && h === 13) runs.push(["deal-feeds.yml", { feed: "clearance" }]);           // daily
-  if (q === 30 && (h === 13 || h === 23)) runs.push(["localflips.yml", {}]);                // twice a day
+  if (q === 30 && (h >= 12 || h <= 4)) runs.push(["localflips.yml", {}]);                 // hourly, ~7 AM-11 PM ET
   if (q === 30 && h === 14 && day % 2 === 0) runs.push(["drops.yml", { which: "all" }]);    // every other day
   if (q === 0 && h === 15 && (dow === 1 || dow === 4)) runs.push(["flip.yml", {}]);         // Mon + Thu
   if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET

@@ -16,6 +16,7 @@ listings are returned and billed) + comps.py for eBay sold prices.
 Settings: localflips_config.json.  Usage: python3 localflips.py [--dry-run] [--panel]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import re
@@ -74,13 +75,36 @@ def title_ok(s, low):
     return not (has_word(low, s.get("acc", [])) and not has_word(low, s.get("allow", [])))
 
 
+def _alts(k):
+    return [a.strip() for a in k.split("|") if a.strip()]
+
+
+def matched_keys(s, low):
+    """Which model keys this listing names. Each key may list spellings: 'elite trainer box|etb'.
+    key_groups: every group must match once when require_key is set (e.g. Pokémon set + product)."""
+    groups = s.get("key_groups") or ([s["keys"]] if s.get("keys") else [])
+    hits, ok = [], True
+    for g in groups:
+        got = [k for k in g if has_word(low, _alts(k))]
+        hits += got
+        ok = ok and bool(got)
+    if s.get("key_regex"):  # e.g. LEGO set numbers: the exact set is the only fair comparison
+        m = re.search(s["key_regex"], low)
+        if m:
+            hits.append(m.group(1))
+        else:
+            ok = False
+    return hits, ok
+
+
 def precise(s, low):
     """eBay search + title rules for the exact model in this listing, e.g. 'PS5 slim disc'
     only compares against slim disc sales, never Pro, digital or bundles."""
-    keys = [k for k in s.get("keys", []) if has_word(low, [k])]
-    q = " ".join([s["comp"]] + keys)
-    rules = {"must": s.get("must", []) + keys, "acc": s.get("acc", []), "allow": s.get("allow", []),
-             "not": s.get("not", []) + [x for x in s.get("exclusive", []) if x not in keys]}
+    keys, _ = matched_keys(s, low)
+    q = " ".join([s["comp"]] + [_alts(k)[0] for k in keys])
+    hit = set(keys)
+    rules = {"must": s.get("comp_must", s.get("must", [])) + keys, "acc": s.get("acc", []), "allow": s.get("allow", []),
+             "not": s.get("not", []) + [a for x in s.get("exclusive", []) if x not in hit for a in _alts(x)]}
     return q, rules
 
 
@@ -102,6 +126,9 @@ def verify(cands, cfg):
             continue
         ship = cfg.get("ship_cost", {}).get(p["s"].get("cat"), 20)
         value = float(c["median"])
+        if value < p["s"].get("floor", 0):
+            print(f"  [drop] {p['title'][:50]}: eBay ${value:,.0f} is under the ${p['s']['floor']} sanity floor")
+            continue
         profit = value * 0.87 - ship - p["price"]
         ratio = p["price"] / value
         if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]) or profit < cfg.get("min_profit", 40):
@@ -168,7 +195,12 @@ def main():
     bad = re.compile("|".join(re.escape(w) for w in cfg["exclude"]), re.I)
     min_profit = cfg.get("min_profit", 40)
     posts, seen_now = [], set()
-    for s in searches:
+    month = time.localtime().tm_mon
+    active = [s for s in searches if not s.get("months") or month in s["months"]]
+    vals_by = {}
+    for s in active:
+        if s.get("require_key"):
+            continue  # priced per listing against its exact model only (no category average)
         vals = {}
         for k in ("used", "new"):
             c = comps[k].get(s["comp"])
@@ -179,33 +211,53 @@ def main():
                     vals[k] = v
                 else:
                     print(f"[skip] {s['query']} {k}: eBay value ${v:,.0f} looks wrong (under ${s['floor']:,}), not posting")
-        if not vals:
+        if vals:
+            vals_by[s["query"]] = vals
+        else:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
-            continue
-        lo, hi = min(vals.values()), max(vals.values())
-        for hub in hubs:
-            try:
-                rows = run_actor(FB, {
-                    "query": s["query"], "latitude": hub["lat"], "longitude": hub["lon"],
-                    "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
-                    "minPrice": int(lo * cfg["min_ratio"]), "maxPrice": int(hi * cfg["max_ratio"]),
-                    "daysSinceListed": 2, "incrementalMode": True,
-                    "stateKey": "aurix-" + re.sub(r"\W+", "-", f"{s['query']}-{hub['lat']:.1f}-{hub['lon']:.1f}"),
-                    "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
-            except Exception as e:
-                print(f"[warn] FB {s['query']} @ {hub['name']}: {e}")
+
+    def fb(job):
+        s, hub = job
+        vals = vals_by.get(s["query"], {})
+        lo = min(vals.values()) * cfg["min_ratio"] if vals else s.get("floor", 0) * 0.25
+        hi = max(vals.values()) * cfg["max_ratio"] if vals else s.get("max_price", 5000)
+        try:
+            return job, run_actor(FB, {
+                "query": s["query"], "latitude": hub["lat"], "longitude": hub["lon"],
+                "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
+                "minPrice": int(lo), "maxPrice": int(hi), "daysSinceListed": 2, "incrementalMode": True,
+                "stateKey": "aurix-" + re.sub(r"\W+", "-", f"{s['query']}-{hub['lat']:.1f}-{hub['lon']:.1f}"),
+                "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
+        except Exception as e:
+            print(f"[warn] FB {s['query']} @ {hub['name']}: {e}")
+            return job, []
+
+    jobs = [(s, h) for s in active if s.get("require_key") or s["query"] in vals_by for h in hubs]
+    placeholder = {0, 1, 2, 5, 10, 11, 12, 99, 100, 111, 123, 999, 1111, 1234, 9999}
+    with ThreadPoolExecutor(max_workers=cfg.get("parallel", 8)) as pool:
+        results = list(pool.map(fb, jobs))
+    for (s, hub), rows in results:
+        vals = vals_by.get(s["query"], {})
+        n = 0
+        for r in rows:
+            lid = str(first(r, "listingId", "url", default=""))
+            title = str(first(r, "title", default=""))
+            price = money(first(r, "priceValue", "priceText"))
+            if not lid or lid in state["posted"] or lid in seen_now or not price or bad.search(title):
                 continue
-            n = 0
-            for r in rows:
-                lid = str(first(r, "listingId", "url", default=""))
-                title = str(first(r, "title", default=""))
-                price = money(first(r, "priceValue", "priceText"))
-                if not lid or lid in state["posted"] or lid in seen_now or not price or bad.search(title):
-                    continue
-                low = title.lower()
-                if not title_ok(s, low):
-                    continue
-                kind = "new" if is_new(r, title) else "used"
+            low = title.lower()
+            if not title_ok(s, low):
+                continue
+            # a real asking price only: no $1 / $123 placeholders, nothing far under what the item could be
+            if s.get("strict_price") and (int(price) in placeholder or price < s.get("floor", 0) * 0.4):
+                continue
+            keys, ok = matched_keys(s, low)
+            if s.get("require_key") and not ok:
+                continue
+            kind = "new" if (is_new(r, title) or s.get("always_new")) else "used"
+            if s.get("require_key"):
+                value, ratio, profit = None, 0.0, 0.0  # the exact-model check below decides
+            else:
                 if kind not in vals:
                     continue
                 value = vals[kind]
@@ -214,13 +266,11 @@ def main():
                 # rough screen only; every candidate is re-priced against its exact model below
                 if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"] + 0.15):
                     continue
-                seen_now.add(lid)
-                n += 1
-                posts.append({"ratio": ratio, "s": s, "r": r, "lid": lid, "title": title, "price": price,
-                              "value": value, "kind": kind, "profit": profit, "hub": hub})
-            print(f"[info] {s['query']} @ {hub['name']}: {len(rows)} new, {n} flips "
-                  f"(used ~${vals.get('used', 0):,.0f}, new ~${vals.get('new', 0):,.0f})")
-            time.sleep(1)
+            seen_now.add(lid)
+            n += 1
+            posts.append({"ratio": ratio, "s": s, "r": r, "lid": lid, "title": title, "price": price,
+                          "value": value, "kind": kind, "profit": profit, "hub": hub})
+        print(f"[info] {s['query']} @ {hub['name']}: {len(rows)} new, {n} candidates")
 
     posts.sort(key=lambda p: p["ratio"])
     posts = verify(posts[:cfg.get("max_verify", 10)], cfg)
