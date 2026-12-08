@@ -22,7 +22,7 @@
       "enabled": true,
       "max_lookups": 6,
       "listings_per_shoe": 10,
-      "min_sales": 3
+      "min_sales": 5
     }
   },
   "amazon": {

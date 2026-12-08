@@ -248,7 +248,9 @@ async function startPrice(interaction, env, origin) {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.APIFY_TOKEN}` },
     body: JSON.stringify(input),
   });
-  if (!r.ok) return editReply(env, interaction.token, { content: `Couldn't start the price check right now (${r.status}). Try again in a minute.` });
+  if (!r.ok) return editReply(env, interaction.token, { content: r.status === 403 || r.status === 402
+    ? "💤 Price checks are paused: the bot's monthly data budget is used up. They'll be back when it resets."
+    : `Couldn't start the price check right now (${r.status}). Try again in a minute.` });
   await editReply(env, interaction.token, { content: `💵 Checking what **${q}** actually sold for on eBay (last 30 days)… about 20–40 seconds.` });
 }
 
@@ -601,10 +603,39 @@ function dueWorkflows(d) {
   if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET
   return runs;
 }
+// Apify budget guard: don't start Apify jobs that would just fail, and warn in #bot-logs
+// once at 80% and once when the monthly limit is hit.
+const APIFY_WORKFLOWS = new Set(["deal-feeds.yml", "drops.yml", "flip.yml", "localflips.yml"]);
+const BOT_LOGS = "1579181216517587144";
+async function apifyBudget(env) {
+  const r = await fetch("https://api.apify.com/v2/users/me/limits", { headers: { Authorization: `Bearer ${env.APIFY_TOKEN}` } }).catch(() => null);
+  if (!r || !r.ok) return null;
+  const d = (await r.json()).data || {};
+  const used = d.current?.monthlyUsageUsd, max = d.limits?.maxMonthlyUsageUsd;
+  if (used == null || !max) return null;
+  return { used, max, pct: used / max, cycle: d.monthlyUsageCycle?.endAt || "" };
+}
+async function budgetWarn(env, b) {
+  if (!b || !env.SUBS) return;
+  const level = b.pct >= 0.99 ? "out" : b.pct >= 0.8 ? "80" : null;
+  if (!level) return;
+  const k = `apify-warn:${level}:${b.cycle.slice(0, 10)}`;
+  if (await env.SUBS.get(k)) return;
+  await env.SUBS.put(k, "1", { expirationTtl: 40 * 86400 });
+  const msg = level === "out"
+    ? `🚨 **Apify monthly limit reached** ($${b.used.toFixed(2)} of $${b.max.toFixed(2)}). Restocks, clearance, sneakers, Amazon, local flips, \`/price\` and the ticket flip finder are paused until it resets${b.cycle ? ` on ${b.cycle.slice(0, 10)}` : ""} or the plan is upgraded. Free feeds (hot deals, travel, price errors, presales) keep running.`
+    : `⚠️ Apify usage is at **${Math.round(b.pct * 100)}%** of this month's $${b.max.toFixed(2)} limit.`;
+  await botPost(env, BOT_LOGS, { content: msg });
+}
+
 async function dispatchWorkflows(env, when) {
   if (!env.GH_TOKEN) return [];
   const out = [];
+  const budget = await apifyBudget(env);
+  if (when.getUTCMinutes() < 15) await budgetWarn(env, budget).catch(() => {});
+  const apifyOut = budget && budget.pct >= 0.99;
   for (const [wf, inputs] of dueWorkflows(when)) {
+    if (apifyOut && APIFY_WORKFLOWS.has(wf)) { out.push(`${wf}:skipped(apify limit)`); continue; }
     const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${wf}/dispatches`, {
       method: "POST",
       headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "aurix-stock", "Content-Type": "application/json" },
@@ -645,7 +676,9 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/schedule") {
-      return json({ github_token_set: !!env.GH_TOKEN, now_utc: new Date().toISOString(), due_now: dueWorkflows(new Date()).map((x) => x[0]) });
+      const b = await apifyBudget(env);
+      return json({ github_token_set: !!env.GH_TOKEN, now_utc: new Date().toISOString(), due_now: dueWorkflows(new Date()).map((x) => x[0]),
+        apify: b ? { used: b.used, max: b.max, pct: Math.round(b.pct * 100), paused_apify_jobs: b.pct >= 0.99 } : "unknown" });
     }
     if (request.method === "GET" && url.pathname === "/setup") {
       const r = await fetch(`https://discord.com/api/v10/applications/${env.DISCORD_APP_ID}/commands`, {

@@ -45,8 +45,15 @@ def keep(d, feed, cutoff):
     req = [w.lower() for w in feed.get("require", [])]
     if req and not any(w in d["title"].lower() for w in req):
         return False
+    req2 = [w.lower() for w in feed.get("also_require", [])]
+    if req2 and not any(w in d["title"].lower() for w in req2):
+        return False
     if any(w.lower() in text for w in feed.get("exclude", [])):
         return False
+    if feed.get("min_price"):
+        p = price_in(d["title"])
+        if not p or float(p.strip("$").replace(",", "")) < feed["min_price"]:
+            return False
     store = feed.get("store")
     if store and store.lower() not in ((d["store"] or "") + " " + d["link"] + " " + text).lower():
         return False

@@ -1,5 +1,5 @@
 {
-  "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page.",
+  "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page. min_price = skip deals cheaper than this (dollars, read from the title). also_require = the title must ALSO contain one of these (e.g. Pokémon AND a card-product word).",
   "feeds": [
     {
       "channel": "GPU",
@@ -49,10 +49,15 @@
         "a18",
         "chromebook",
         "monitor",
-        "tablet"
+        "tablet",
+        "mini pc",
+        "gaming desktop",
+        "nuc",
+        "aio",
+        "bundle w/ pc"
       ],
-      "min_thumbs": 3,
-      "max_age_hours": 12,
+      "min_thumbs": 0,
+      "max_age_hours": 72,
       "max_posts": 5
     },
     {
@@ -77,11 +82,34 @@
         "plush",
         "lego",
         "costume",
-        "t-shirt"
+        "t-shirt",
+        "toniebox",
+        "tonie",
+        "audio player",
+        "book",
+        "sticker",
+        "squishmallow",
+        "figure",
+        "pajama"
       ],
       "min_thumbs": 0,
-      "max_age_hours": 12,
-      "max_posts": 5
+      "max_age_hours": 48,
+      "max_posts": 5,
+      "also_require": [
+        "tcg",
+        "booster",
+        "elite trainer",
+        "etb",
+        "trading card",
+        "card game",
+        "collection box",
+        "premium collection",
+        "tin",
+        "blister",
+        "booster bundle",
+        "pokemon cards",
+        "pokémon cards"
+      ]
     },
     {
       "channel": "SNEAKERS",
@@ -101,21 +129,45 @@
         "jordan",
         "dunk",
         "air max",
-        "air force",
-        "new balance",
-        "samba",
+        "air force 1",
         "yeezy",
-        "sneaker",
-        "shoe"
+        "samba",
+        "gazelle",
+        "new balance 990",
+        "new balance 2002r",
+        "new balance 550",
+        "new balance 9060",
+        "990v",
+        "2002r",
+        "9060",
+        "gel-kayano",
+        "gel-1130",
+        "asics gel",
+        "vomero",
+        "kobe",
+        "travis scott",
+        "off-white",
+        "sb "
       ],
       "exclude": [
         "kids",
         "toddler",
         "socks",
-        "slides"
+        "slides",
+        "slip-on",
+        "slip on",
+        "sandal",
+        "slide",
+        "boot",
+        "kids",
+        "toddler",
+        "socks",
+        "athletic works",
+        "walking shoe",
+        "work shoe"
       ],
-      "min_thumbs": 5,
-      "max_age_hours": 12,
+      "min_thumbs": 8,
+      "max_age_hours": 24,
       "max_posts": 4
     },
     {
@@ -131,7 +183,22 @@
       "store": "amazon",
       "min_thumbs": 15,
       "max_age_hours": 8,
-      "max_posts": 5
+      "max_posts": 5,
+      "min_price": 15,
+      "exclude": [
+        "cookies",
+        "snack",
+        "coffee pods",
+        "k-cup",
+        "paper towel",
+        "toilet paper",
+        "detergent",
+        "s&s",
+        "subscribe & save",
+        "grocery",
+        "vitamins",
+        "supplement"
+      ]
     }
   ]
 }
