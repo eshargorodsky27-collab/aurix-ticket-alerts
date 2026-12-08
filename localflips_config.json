@@ -1,5 +1,5 @@
 {
-  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that always skip it; acc = accessory words that skip it unless the title also has an allow word (e.g. 'PS5 slim with controller' is kept, 'PS5 controller' is skipped). cat = gpu/console/handheld (what members pick).",
+  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that always skip it; acc = accessory words that skip it unless the title also has an allow word (e.g. 'PS5 slim with controller' is kept, 'PS5 controller' is skipped). cat = gpu/console/handheld (what members pick). floor = sanity check: if eBay data says the item is worth less than this, that data is treated as bad and the search is skipped (no wrong posts).",
   "channel_id": "1579698597325180928",
   "home_label": "Colts Neck",
   "latitude": 40.2876,
@@ -55,7 +55,8 @@
         "lot",
         "for rtx",
         "compatible with"
-      ]
+      ],
+      "floor": 1300
     },
     {
       "query": "rtx 4080",
@@ -84,7 +85,8 @@
         "super",
         "for rtx",
         "compatible with"
-      ]
+      ],
+      "floor": 650
     },
     {
       "query": "rtx 3080",
@@ -113,7 +115,8 @@
         "ti",
         "for rtx",
         "compatible with"
-      ]
+      ],
+      "floor": 280
     },
     {
       "query": "ps5 console",
@@ -184,7 +187,8 @@
         "disc",
         "system",
         "bundle"
-      ]
+      ],
+      "floor": 300
     },
     {
       "query": "nintendo switch oled",
@@ -244,7 +248,8 @@
         "console",
         "system",
         "bundle"
-      ]
+      ],
+      "floor": 170
     },
     {
       "query": "steam deck oled",
@@ -309,7 +314,8 @@
         "512",
         "1tb",
         "bundle"
-      ]
+      ],
+      "floor": 380
     }
   ],
   "min_profit": 40,

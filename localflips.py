@@ -134,7 +134,11 @@ def main():
             c = comps[k].get(s["comp"])
             # lower quartile of real sales: conservative, so bundles and premium models don't inflate value
             if c and c.get("median") and (c.get("count") or 0) >= 5:
-                vals[k] = float(c.get("p25") or c["median"])
+                v = float(c.get("p25") or c["median"])
+                if v >= s.get("floor", 0):
+                    vals[k] = v
+                else:
+                    print(f"[skip] {s['query']} {k}: eBay value ${v:,.0f} looks wrong (under ${s['floor']:,}), not posting")
         if not vals:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
             continue
