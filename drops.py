@@ -171,7 +171,8 @@ def run_sneakers(cfg, state, dry):
         if terms:
             from comps import ebay_comps
             got = ebay_comps(list(terms), days=30, max_results=ecfg.get("listings_per_shoe", 10), max_age_days=2)
-            ebay = {k: {"ebay": v["median"], "count": v.get("count")} for k, v in got.items() if v.get("median")}
+            ebay = {k: {"ebay": v["median"], "count": v.get("count")} for k, v in got.items()
+                    if v.get("median") and (v.get("count") or 0) >= ecfg.get("min_sales", 3)}
         print(f"[info] eBay hype: {len(ebay)} of {len(terms)} drops have resale sales")
     seen = state.setdefault("sneakers_seen", {})
     reminded = state.setdefault("sneakers_today", {})

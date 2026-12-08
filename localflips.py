@@ -33,7 +33,8 @@ def main():
         if not comp or not comp.get("median") or (comp.get("count") or 0) < 5:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
             continue
-        med = float(comp["median"])
+        # lower quartile of real sales: conservative, so bundles and Pro models do not inflate the value
+        med = float(comp.get("p25") or comp["median"])
         try:
             rows = run_actor(FB, {
                 "query": s["query"], "latitude": cfg["latitude"], "longitude": cfg["longitude"],
