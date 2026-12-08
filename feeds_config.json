@@ -9,11 +9,20 @@
       "username": "Aurix Clearance",
       "input": {
         "mode": "search",
-        "keywords": [],
+        "keywords": [
+          "power tools",
+          "tool storage",
+          "appliances",
+          "outdoor power equipment",
+          "holiday decorations",
+          "smart home",
+          "grills",
+          "lighting"
+        ],
         "onlyClearance": true,
         "onlyInStock": true,
         "minDiscountPercent": 50,
-        "maxProductsPerSearch": 150
+        "maxProductsPerSearch": 48
       },
       "post_changes": [
         "new_item",
