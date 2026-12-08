@@ -284,6 +284,12 @@ async function finishPrice(url, request, env) {
     `**Typical sale: ${usd(med)}**  (most sell between ${usd(p25)} and ${usd(p75)})`,
     `Sales found in 30 days: ${stats.count ?? sold.length}${stats.count ? ` · about ${(stats.count / 30).toFixed(1)} sell per day` : ""}`,
     `After ~13% eBay fees you'd net about **${usd(med * 0.87)}** at the typical price.`,
+    ...(cond === "any" ? (() => {
+      const isNew = (r) => /^(new|brand new|new with|new other|new \()/i.test(String(r.condition || "")) || /\b(sealed|bnib|brand new|new in box)\b/i.test(r.title || "");
+      const mid = (a) => { const s = a.map((r) => r.soldPrice).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+      const nw = sold.filter(isNew), us = sold.filter((r) => !isNew(r));
+      return nw.length && us.length ? [`Used: **${usd(mid(us))}** (${us.length} sales) · New/sealed: **${usd(mid(nw))}** (${nw.length} sales)`] : [];
+    })() : []),
     "", "**Recent sales**",
     ...sold.slice(0, 5).map((r) => `• [${usd(r.soldPrice)}](${r.url}) · ${String(r.title || "").slice(0, 60)}${r.soldDate ? ` · ${String(r.soldDate).slice(0, 10)}` : ""}`),
   ];

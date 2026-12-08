@@ -19,8 +19,9 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4):
     """Return {term: {"median", "p25", "p75", "count"}} for each term (cached)."""
     cache = load_json(CACHE, {})
     now = datetime.now(timezone.utc)
-    stale = [t for t in terms if t not in cache or
-             datetime.fromisoformat(cache[t]["at"]) < now - timedelta(days=max_age_days)]
+    key = (lambda t: t) if condition == "any" else (lambda t: f"{t}|{condition}")
+    stale = [t for t in terms if key(t) not in cache or
+             datetime.fromisoformat(cache[key(t)]["at"]) < now - timedelta(days=max_age_days)]
     if stale:
         try:
             rows = run_actor(ACTOR, {"keywords": stale, "ebaySite": "ebay.com", "daysToScrape": days,
@@ -35,7 +36,7 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4):
                                         and not JUNK.search(r.get("title") or "")) if p)
             if prices:
                 n = len(prices)
-                cache[t] = {"median": prices[n // 2], "p25": prices[n // 4], "p75": prices[(3 * n) // 4],
+                cache[key(t)] = {"median": prices[n // 2], "p25": prices[n // 4], "p75": prices[(3 * n) // 4],
                             "count": n, "at": now.isoformat()}
         save_json(CACHE, cache)
-    return {t: cache[t] for t in terms if t in cache}
+    return {t: cache[key(t)] for t in terms if key(t) in cache}

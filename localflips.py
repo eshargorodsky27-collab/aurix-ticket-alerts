@@ -25,21 +25,33 @@ def main():
     cfg = load_json("localflips_config.json", {})
     state = load_json("localflips_state.json", {"posted": {}})
     searches = cfg["searches"]
-    comps = ebay_comps([s["comp"] for s in searches])
+    # compare like with like: used listings against used eBay sales, sealed ones against new sales
+    terms = [s["comp"] for s in searches]
+    comps = {"used": ebay_comps(terms, condition="used"), "new": ebay_comps(terms, condition="new")}
+    sealed = re.compile(r"\b(sealed|brand new|bnib|nib|new in box|unopened|never opened)\b", re.I)
+    def is_new(r, title):
+        cond = str(first(r, "condition", default="")).strip().lower()
+        if "like new" in cond or "like new" in title.lower() or "used" in cond:
+            return False
+        return cond == "new" or bool(sealed.search(title))
     bad = re.compile("|".join(re.escape(w) for w in cfg["exclude"]), re.I)
     posts = []
     for s in searches:
-        comp = comps.get(s["comp"])
-        if not comp or not comp.get("median") or (comp.get("count") or 0) < 5:
+        # lower quartile of real sales: conservative, so bundles and Pro models do not inflate the value
+        vals = {}
+        for k in ("used", "new"):
+            comp = comps[k].get(s["comp"])
+            if comp and comp.get("median") and (comp.get("count") or 0) >= 5:
+                vals[k] = float(comp.get("p25") or comp["median"])
+        if not vals:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
             continue
-        # lower quartile of real sales: conservative, so bundles and Pro models do not inflate the value
-        med = float(comp.get("p25") or comp["median"])
+        lo, hi = min(vals.values()), max(vals.values())
         try:
             rows = run_actor(FB, {
                 "query": s["query"], "latitude": cfg["latitude"], "longitude": cfg["longitude"],
                 "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
-                "minPrice": int(med * cfg["min_ratio"]), "maxPrice": int(med * cfg["max_ratio"]),
+                "minPrice": int(lo * cfg["min_ratio"]), "maxPrice": int(hi * cfg["max_ratio"]),
                 "daysSinceListed": 2, "incrementalMode": True, "stateKey": "aurix-" + re.sub(r"\W+", "-", s["query"]),
                 "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
         except Exception as e:
@@ -57,20 +69,25 @@ def main():
                 continue
             if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in s.get("not", [])):
                 continue
+            kind = "new" if is_new(r, title) else "used"
+            if kind not in vals:
+                continue
+            med = vals[kind]
             ratio = price / med
             if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]):
                 continue
             n += 1
-            posts.append((ratio, s, r, lid, title, price, med))
-        print(f"[info] {s['query']}: {len(rows)} new listings, {n} under eBay value (median ${med:,.0f})")
+            posts.append((ratio, s, r, lid, title, price, med, kind))
+        print(f"[info] {s['query']}: {len(rows)} new listings, {n} under eBay value "
+              f"(used ~${vals.get('used', 0):,.0f}, new ~${vals.get('new', 0):,.0f})")
         time.sleep(1)
     posts.sort(key=lambda p: p[0])
     sent = 0
-    for ratio, s, r, lid, title, price, med in posts[:cfg["max_posts"]]:
+    for ratio, s, r, lid, title, price, med, kind in posts[:cfg["max_posts"]]:
         profit = med * 0.87 - price
         where = ", ".join(str(x) for x in (first(r, "city"), first(r, "state")) if x) or first(r, "locationText", default="")
         dist = first(r, "distanceKm")
-        lines = [f"**${price:,.0f}** on Marketplace · sells for about **${med:,.0f}** on eBay",
+        lines = [f"**${price:,.0f}** on Marketplace · {'sealed/new' if kind == 'new' else 'used'} ones sell for about **${med:,.0f}** on eBay",
                  f"Potential profit after eBay fees: **~${profit:,.0f}** ({(1 - ratio) * 100:.0f}% under eBay value)",
                  f"📍 {where}" + (f" · {float(dist) * 0.621:.0f} mi from {cfg['home_label']}" if dist else "")]
         if first(r, "condition"):
