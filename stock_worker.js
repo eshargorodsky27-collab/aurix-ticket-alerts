@@ -17,7 +17,7 @@
 // under $150, ...). The deal feeds POST every new deal to /notify and the Worker
 // DMs each member only the deals that match their alerts.
 //
-// /price <item> looks up 30 days of eBay sold prices (Apify alextyt/ebay-sold-listings-scraper).
+// /price <item> looks up 30 days of eBay sold prices (Apify santamaria-automations/ebay-sold-scraper).
 // POST /recap (signed) posts the weekly best-deals recap to #wins; POST /post (signed) lets the
 // GitHub feeds post into a channel as the bot (used by #local-flips).
 //
@@ -83,7 +83,7 @@ const PRICE_CMD = {
       choices: [{ name: "Any", value: "any" }, { name: "New", value: "new" }, { name: "Used", value: "used" }] },
   ],
 };
-const PRICE_ACTOR = "alextyt~ebay-sold-listings-scraper";
+const PRICE_ACTOR = "santamaria-automations~ebay-sold-scraper";
 const PRICE_PER_DAY = 8;          // lookups per member per day (each costs ~$0.06)
 const RECAP_CHANNEL = "1579181490657300510"; // #wins
 
@@ -243,7 +243,7 @@ async function startPrice(interaction, env, origin) {
     eventTypes: ["ACTOR.RUN.SUCCEEDED", "ACTOR.RUN.FAILED", "ACTOR.RUN.TIMED_OUT", "ACTOR.RUN.ABORTED"],
     requestUrl: cb.toString(),
   }]));
-  const input = { keywords: [q], marketplace: "ebay.com", condition: cond, maxResults: 25, daysBack: 30, withAnalytics: true };
+  const input = { searchQueries: [q], marketplace: "ebay.com", condition: cond === "any" ? [] : [cond], maxResults: 25, soldWithinDays: 30, includeAnalytics: true };
   const r = await fetch(`https://api.apify.com/v2/acts/${PRICE_ACTOR}/runs?timeout=150&webhooks=${encodeURIComponent(hooks)}`, {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.APIFY_TOKEN}` },
     body: JSON.stringify(input),
@@ -267,8 +267,10 @@ async function finishPrice(url, request, env) {
     headers: { Authorization: `Bearer ${env.APIFY_TOKEN}` },
   });
   const rows = d.ok ? await d.json() : [];
-  const stats = rows.find((r) => r._type === "price_distribution_summary") || {};
-  const sold = rows.filter((r) => r._type !== "price_distribution_summary" && r.soldPrice != null)
+  const isStats = (r) => r.medianSoldPrice != null || r._type === "price_distribution_summary" || /analytic/i.test(r.recordType || "");
+  const st = rows.find(isStats) || {};
+  const stats = { median: st.medianSoldPrice ?? st.median, count: st.totalSalesFound ?? st.count };
+  const sold = rows.filter((r) => !isStats(r) && r.soldPrice != null && !isNaN(Number(r.soldPrice)))
     .sort((a, b) => String(b.soldDate || "").localeCompare(String(a.soldDate || "")));
   if (!sold.length) {
     await editReply(env, token, { content: `No eBay sales found for **${q}** in the last 30 days. Try fewer or different words.` });
@@ -276,14 +278,14 @@ async function finishPrice(url, request, env) {
   }
   const prices = sold.map((r) => Number(r.soldPrice)).sort((a, b) => a - b);
   const med = stats.median ?? prices[Math.floor(prices.length / 2)];
-  const p25 = stats.p25 ?? prices[Math.floor(prices.length * 0.25)];
-  const p75 = stats.p75 ?? prices[Math.floor(prices.length * 0.75)];
+  const p25 = prices[Math.floor(prices.length * 0.25)];
+  const p75 = prices[Math.min(prices.length - 1, Math.floor(prices.length * 0.75))];
   const lines = [
     `**Typical sale: ${usd(med)}**  (most sell between ${usd(p25)} and ${usd(p75)})`,
-    `Sales found: ${stats.count ?? sold.length}${stats.soldPerDay ? ` · about ${Number(stats.soldPerDay).toFixed(1)} sell per day` : ""}${stats.confidenceGrade ? ` · confidence ${stats.confidenceGrade}` : ""}`,
+    `Sales found in 30 days: ${stats.count ?? sold.length}${stats.count ? ` · about ${(stats.count / 30).toFixed(1)} sell per day` : ""}`,
     `After ~13% eBay fees you'd net about **${usd(med * 0.87)}** at the typical price.`,
     "", "**Recent sales**",
-    ...sold.slice(0, 5).map((r) => `• [${usd(r.soldPrice)}](${r.url}) · ${String(r.title || "").slice(0, 60)}${r.soldDateText ? ` · ${r.soldDateText}` : ""}`),
+    ...sold.slice(0, 5).map((r) => `• [${usd(r.soldPrice)}](${r.url}) · ${String(r.title || "").slice(0, 60)}${r.soldDate ? ` · ${String(r.soldDate).slice(0, 10)}` : ""}`),
   ];
   await editReply(env, token, {
     content: "",
@@ -292,7 +294,7 @@ async function finishPrice(url, request, env) {
       url: `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1`,
       description: lines.join("\n").slice(0, 4000),
       color: 0x22c55e,
-      thumbnail: sold[0].imageUrl ? { url: sold[0].imageUrl } : undefined,
+      thumbnail: (sold[0].imageUrl || sold[0].thumbnail) ? { url: sold[0].imageUrl || sold[0].thumbnail } : undefined,
       footer: { text: "Last 30 days of completed eBay sales · prices exclude shipping · not a guarantee" },
     }],
   });
