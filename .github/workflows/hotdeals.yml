@@ -28,6 +28,7 @@ jobs:
           POKEMON_WEBHOOK_URL: ${{ secrets.POKEMON_WEBHOOK_URL }}
           SNEAKERS_WEBHOOK_URL: ${{ secrets.SNEAKERS_WEBHOOK_URL }}
           AMAZON_WEBHOOK_URL: ${{ secrets.AMAZON_WEBHOOK_URL }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}   # only used to sign personal /alerts DMs
         run: python3 hotdeals.py
 
       - name: Save state
