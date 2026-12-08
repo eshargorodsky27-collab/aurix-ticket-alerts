@@ -2,7 +2,7 @@ name: Clearance and restock feeds
 
 on:
   schedule:
-    - cron: "17 0-2,13-23 * * *"   # restocks hourly 8 AM-9 PM New York (fits Apify Starter $19)
+    - cron: "17 0-2,13-23 * * *"   # restocks hourly 8 AM-10 PM New York (fits Apify Starter $19)
     - cron: "41 13 * * *"     # clearance once a day (about 8-9 AM New York time)
   workflow_dispatch:
     inputs:
@@ -55,6 +55,5 @@ jobs:
             git config user.email "aurix-bot@users.noreply.github.com"
             git add feeds_state.json
             git commit -m "update feed state [skip ci]"
-            git pull --rebase
-            git push
+            for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
           fi
