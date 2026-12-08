@@ -2,7 +2,12 @@ name: Local flips (Facebook Marketplace under eBay value)
 
 on:
   # timing now comes from the Cloudflare worker (aurix-stock), which starts this workflow
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      panel:
+        description: "Post and pin the settings panel in #local-flips instead of scanning"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,14 +27,14 @@ jobs:
       - name: Find underpriced local listings
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-        run: python3 localflips.py
+        run: python3 localflips.py ${{ inputs.panel && '--panel' || '' }}
       - name: Save state
         if: always()
         run: |
-          if ! git diff --quiet localflips_state.json comps_cache.json; then
-            git config user.name "aurix-bot"
-            git config user.email "aurix-bot@users.noreply.github.com"
-            git add localflips_state.json comps_cache.json
+          git config user.name "aurix-bot"
+          git config user.email "aurix-bot@users.noreply.github.com"
+          for f in localflips_state.json comps_cache.json localflips_geo.json; do [ -f "$f" ] && git add "$f"; done
+          if ! git diff --cached --quiet; then
             git commit -m "update local flips state [skip ci]"
             for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
           fi
