@@ -19,6 +19,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from areas import build_areas
 import json
+import os
 import math
 import re
 import time
@@ -142,7 +143,7 @@ def verify(cands, cfg):
         p["q"] = q
         by_kind.setdefault(p["kind"], {})[q] = rules
     got = {k: ebay_comps(list(v), condition=k, max_results=cfg.get("verify_listings", 30),
-                         filters=v, max_age_days=2) for k, v in by_kind.items()}
+                         filters=v, max_age_days=cfg.get("comp_cache_days", 7)) for k, v in by_kind.items()}
     out = []
     for p in cands:
         c = got.get(p["kind"], {}).get(p["q"])
@@ -196,6 +197,45 @@ def who_to_ping(users, cat, point, profit):
     return out
 
 
+def apify_usage():
+    """(used $, cycle end epoch) for this Apify billing month, or (None, None)."""
+    tok = os.environ.get("APIFY_TOKEN")
+    if not tok:
+        return None, None
+    try:
+        req = urllib.request.Request("https://api.apify.com/v2/users/me/limits", headers={"Authorization": f"Bearer {tok}"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            d = json.loads(r.read().decode()).get("data") or {}
+        end = (d.get("monthlyUsageCycle") or {}).get("endAt")
+        end_ts = time.mktime(time.strptime(end[:19], "%Y-%m-%dT%H:%M:%S")) if end else None
+        return float((d.get("current") or {}).get("monthlyUsageUsd") or 0), end_ts
+    except Exception as e:
+        print(f"[warn] Apify usage: {e}")
+        return None, None
+
+
+def plan_speeds(hubs, n_queries, cfg, state, used, cycle_end):
+    """Spread what's left of the month's Apify budget over the areas: each area gets checks in
+    proportion to its members, and each check is priced at the learned cost per search."""
+    lo, hi = cfg.get("min_every_min", 15), cfg.get("max_every_min", 240)
+    cost_q = state.get("cost_per_search", 0.005)
+    if used is None:  # can't see usage: play safe
+        return {h["key"]: 60 for h in hubs}
+    days_left = max(1.0, ((cycle_end or time.time() + 15 * 86400) - time.time()) / 86400)
+    daily = max(0.0, cfg.get("apify_budget_month", 150) - used) * cfg.get("fb_share", 0.75) / days_left
+    weights = {h["key"]: max(1, len(h["members"])) for h in hubs}
+    per_check = {h["key"]: 0.005 + n_queries.get(h["key"], 0) * cost_q for h in hubs}
+    denom = sum(weights[k] * per_check[k] for k in weights) or 1
+    rate = daily / denom  # checks per day per member
+    out = {}
+    for k in weights:
+        per_day = rate * weights[k]
+        out[k] = hi if per_day <= 0 else int(min(hi, max(lo, 1440 / per_day)))
+    print(f"[budget] used ${used:,.2f} of ${cfg.get('apify_budget_month', 150)} · {days_left:.0f} days left · "
+          f"${daily:,.2f}/day for Marketplace · ~${cost_q:.4f} per search")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -221,7 +261,7 @@ def main():
     # like with like: used listings vs used eBay sales, sealed/new vs new sales
     flt = {s["comp"]: s for s in searches}
     n_comp = cfg.get("comp_listings", 40)
-    comps = {k: ebay_comps(terms, condition=k, max_results=n_comp, filters=flt) for k in ("used", "new")}
+    comps = {k: ebay_comps(terms, condition=k, max_results=n_comp, filters=flt, max_age_days=cfg.get("comp_cache_days", 7)) for k in ("used", "new")}
     bad = re.compile("|".join(re.escape(w) for w in cfg["exclude"]), re.I)
     min_profit = cfg.get("min_profit", 40)
     posts, seen_now = [], set()
@@ -283,8 +323,28 @@ def main():
         return None
 
     placeholder = {0, 1, 2, 5, 10, 11, 12, 99, 100, 111, 123, 999, 1111, 1234, 9999}
+    for h in hubs:
+        h["key"] = f"{h['lat']:.2f},{h['lon']:.2f}"
+    used, cycle_end = apify_usage()
+    every = plan_speeds(hubs, {h["key"]: len(wanted(h)) for h in hubs}, cfg, state, used, cycle_end)
+    last = state.setdefault("area_last", {})
+    now = time.time()
+    due = [h for h in hubs if now - last.get(h["key"], 0) >= every[h["key"]] * 60 - 90]
+    for h in hubs:
+        print(f"[speed] {h['name']}: {len(h['members'])} members, {len(wanted(h))} searches, every {every[h['key']]} min"
+              + ("  <- checking now" if h in due else ""))
+    if not due:
+        print("[info] no area due yet")
+    n_searches = sum(len(wanted(h)) for h in due)
     with ThreadPoolExecutor(max_workers=cfg.get("parallel", 8)) as pool:
-        batches = list(pool.map(fb, hubs))
+        batches = list(pool.map(fb, due))
+    for h in due:
+        last[h["key"]] = now
+    used_after, _ = apify_usage()
+    if used is not None and used_after is not None and n_searches and used_after > used:
+        # learn the real cost per Marketplace search from what Apify actually billed
+        c = (used_after - used) / n_searches
+        state["cost_per_search"] = round(0.7 * state.get("cost_per_search", 0.005) + 0.3 * c, 5)
     results = []
     for hub, ss, rows in batches:
         per = {}

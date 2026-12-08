@@ -1,5 +1,5 @@
 {
-  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that always skip it; acc = accessory words that skip it unless the title also has an allow word (e.g. 'PS5 slim with controller' is kept, 'PS5 controller' is skipped). cat = gpu/console/handheld (what members pick). floor = sanity check: if eBay data says the item is worth less than this, that data is treated as bad and the search is skipped (no wrong posts). Every candidate is re-priced against eBay sales of its exact model: keys = words that, when the listing has them, are added to the eBay search and required in sales; exclusive = words a sale may only have if the listing has them too (so a plain PS5 is never compared with PS5 slim/30th sales). Best Offer sales are ignored (eBay hides the real price). min_matches = matching sales needed; ship_cost = shipping you pay per category, taken off profit. require_key = only listings that name an exact model (keys) are considered, each priced against that model's eBay sales. key_groups = every group must match (Pokémon: product type AND set). key_regex = the model is a number in the title (LEGO set number). always_new = compare to new/sealed eBay sales. strict_price = skip placeholder prices ($1, $123...) and prices far under the floor. months = only search in these months (seasonal). max_price = Marketplace price cap for require_key items. parallel = searches run at once. max_area_mi = biggest Marketplace search circle (miles); join_mi = members this close share one search area.",
+  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that always skip it; acc = accessory words that skip it unless the title also has an allow word (e.g. 'PS5 slim with controller' is kept, 'PS5 controller' is skipped). cat = gpu/console/handheld (what members pick). floor = sanity check: if eBay data says the item is worth less than this, that data is treated as bad and the search is skipped (no wrong posts). Every candidate is re-priced against eBay sales of its exact model: keys = words that, when the listing has them, are added to the eBay search and required in sales; exclusive = words a sale may only have if the listing has them too (so a plain PS5 is never compared with PS5 slim/30th sales). Best Offer sales are ignored (eBay hides the real price). min_matches = matching sales needed; ship_cost = shipping you pay per category, taken off profit. require_key = only listings that name an exact model (keys) are considered, each priced against that model's eBay sales. key_groups = every group must match (Pokémon: product type AND set). key_regex = the model is a number in the title (LEGO set number). always_new = compare to new/sealed eBay sales. strict_price = skip placeholder prices ($1, $123...) and prices far under the floor. months = only search in these months (seasonal). max_price = Marketplace price cap for require_key items. parallel = searches run at once. max_area_mi = biggest Marketplace search circle (miles); join_mi = members this close share one search area. comp_listings/verify_listings = how many recent eBay sales to price from (10). comp_cache_days = how long an eBay price is reused. apify_budget_month = Apify spend the bot plans around; fb_share = part of what's left reserved for Marketplace; each area is checked as often as the budget allows (busier areas more often), between min_every_min and max_every_min.",
   "channel_id": "1579698597325180928",
   "home_label": "Colts Neck",
   "latitude": 40.2876,
@@ -1473,9 +1473,9 @@
   "min_profit": 40,
   "max_hubs": 3,
   "hub_join_km": 35,
-  "comp_listings": 40,
+  "comp_listings": 10,
   "max_verify": 40,
-  "verify_listings": 30,
+  "verify_listings": 10,
   "min_matches": 5,
   "ship_cost": {
     "gpu": 20,
@@ -1491,5 +1491,10 @@
   },
   "parallel": 8,
   "max_area_mi": 100,
-  "join_mi": 30
+  "join_mi": 30,
+  "comp_cache_days": 7,
+  "apify_budget_month": 150,
+  "fb_share": 0.75,
+  "min_every_min": 15,
+  "max_every_min": 240
 }
