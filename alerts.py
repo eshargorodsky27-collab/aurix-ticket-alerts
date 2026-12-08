@@ -222,7 +222,7 @@ def build_embed(ev, presale, score, reasons, kind, codes):
         "url": presale.get("url") or ev.get("url"),
         "color": color,
         "fields": fields,
-        "footer": {"text": "Aurix · Ticket Alerts · data: Ticketmaster"},
+        "footer": {"text": "Aurix · Ticket Alerts · data: Ticketmaster · New to presales? Read the ticket guide in #guides"},
     }
     if not embed["url"]:
         del embed["url"]

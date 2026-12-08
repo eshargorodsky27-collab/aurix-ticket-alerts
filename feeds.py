@@ -37,6 +37,27 @@ def row_key(r):
     return f"{pid}|{first(r, 'storeId', default='online')}"
 
 
+def clearance_tag(r, actor, price, reg):
+    """What the price says about the markdown: Home Depot's cents endings, penny items,
+    and hidden clearance (store price under the online price)."""
+    tags = []
+    if price is not None and round(price, 2) == 0.01:
+        return ["🪙 **PENNY ITEM**: usually being pulled from shelves; registers may block the sale. Scan it in the store app first."]
+    cents = int(round((price or 0) * 100)) % 100 if price is not None else None
+    if "home-depot" in actor and cents is not None:
+        if cents == 6:
+            tags.append("🏷️ Price ends in **.06**: clearance, usually drops again in a few weeks")
+        elif cents in (3, 2):
+            tags.append(f"🏷️ Price ends in **.0{cents}**: usually the **final markdown**, buy now or it's gone")
+    online = money(first(r, "onlinePrice", "webPrice"))
+    if online and price and price < online * 0.85:
+        tags.append(f"🕵️ **Hidden clearance**: ${price:.2f} in store vs ${online:.2f} online")
+    pct = money(first(r, "discountPercent")) or (round((1 - price / reg) * 100) if price and reg and reg > price else None)
+    if pct and pct >= 85:
+        tags.append(f"🔥 **{int(pct)}% off**: deep clearance")
+    return tags
+
+
 def build_embed(r, actor, change):
     retailer, color = RETAILER.get(actor, ("Store", 0x64748B))
     price = money(first(r, "clearancePrice", "price"))
@@ -50,6 +71,7 @@ def build_embed(r, actor, change):
         if pct:
             line += f" ({int(pct)}% off)"
     lines = [line] if line else []
+    lines += clearance_tag(r, actor, price, reg)
     store = first(r, "storeName")
     if store:
         where = f"📍 {store}"
@@ -70,7 +92,7 @@ def build_embed(r, actor, change):
     if first(r, "usualRestockDay"):
         lines.append(f"Usually restocks: {r['usualRestockDay']}")
     e = {
-        "title": f"{LABEL.get(change, '🛒')} · {first(r, 'title', default='Item')}"[:256],
+        "title": f"{'🪙 PENNY · ' if price is not None and round(price, 2) == 0.01 else ''}{LABEL.get(change, '🛒')} · {first(r, 'title', default='Item')}"[:256],
         "description": "\n".join(lines),
         "color": color,
         "footer": {"text": f"{retailer} · store stock changes fast, call or check the app before you drive"},
@@ -178,7 +200,9 @@ def run_group(group):
                     "title": f"{LABEL.get(change, '🛒')} {first(r, 'title', default='Item')}", "url": first(r, "url"),
                     "image": first(r, "image"), "price": money(first(r, "clearancePrice", "price")),
                     "pct": money(first(r, "discountPercent")),
-                    "text": f"{first(r, 'title', default='')} {store} {first(r, 'storeName', default='')} {first(r, 'storeCity', default='')}",
+                    "text": f"{first(r, 'title', default='')} {store} {first(r, 'storeName', default='')} {first(r, 'storeCity', default='')} "
+                            + " ".join(t.split("**")[1].lower() for t in clearance_tag(r, actor, money(first(r, "clearancePrice", "price")),
+                                                                                   money(first(r, "regularPrice", "previousPrice"))) if "**" in t),
                     "extra": f"{store} · {first(r, 'storeName', default='online')}"}
                 pt = zip_point(first(r, "storeZip", "storeZipCode", "storePostalCode", "storeZIP")) or zip_point(hub)
                 if pt:  # where the store is, so members are only pinged for stores within their range

@@ -124,6 +124,45 @@ def price_in(title):
     return m.group(0).replace(" ", "") if m else None
 
 
+RISKY_STORES = ("walmart", "target", "best buy", "newegg", "dell", "hp", "lenovo", "samsung", "kohl", "macy")
+
+
+def cancel_risk(d):
+    """Rough cancel-risk estimate for a price error, with the reasons, so members can decide fast.
+    Based on how deep the cut is, who sells it, and how the deal works."""
+    text = f"{d['title']} {d['desc']}".lower()
+    score, why = 0, []
+    now_p = price_in(d["title"])
+    was = re.search(r"(?:was|reg(?:ularly)?|list(?:ed)?|orig(?:inally)?)\.?:?\s*\$\s?(\d[\d,]*(?:\.\d{2})?)", text)
+    pct = re.search(r"(\d{2})\s?%\s?off", text)
+    off = None
+    if now_p and was:
+        a, b = float(now_p.strip("$").replace(",", "")), float(was.group(1).replace(",", ""))
+        off = round((1 - a / b) * 100) if b > a > 0 else None
+    elif pct:
+        off = int(pct.group(1))
+    if off is not None and off >= 90:
+        score += 2
+        why.append(f"{off}% off is extreme")
+    elif off is not None and off >= 70:
+        score += 1
+        why.append(f"{off}% off")
+    if re.search(r"third[- ]party|3rd[- ]party|marketplace seller|sold by (?!amazon)", text):
+        score += 2
+        why.append("third-party seller")
+    store = (d.get("store") or "").lower()
+    if any(s in store or s in text[:80] for s in RISKY_STORES):
+        score += 1
+        why.append(f"{d.get('store') or 'this store'} often cancels pricing errors")
+    if re.search(r"coupon|promo code|stack|glitch", text):
+        score += 1
+        why.append("needs a code or stacking trick")
+    if re.search(r"ymmv|in[- ]store only|select stores", text):
+        why.append("in-store / varies by location")
+    level = "🔴 High" if score >= 3 else ("🟡 Medium" if score == 2 else "🟢 Lower")
+    return level, why
+
+
 def build_embed(d, now):
     age = now - d["when"] if d["when"] else None
     age_txt = ""
@@ -140,15 +179,19 @@ def build_embed(d, now):
     if d["store"]:
         fields.append({"name": "Store", "value": d["store"], "inline": True})
     fields.append({"name": "Thumbs", "value": f"{d['score']:+d}", "inline": True})
-    if age_txt:
-        fields.append({"name": "Posted", "value": age_txt, "inline": True})
+    if d["when"]:
+        fields.append({"name": "Found", "value": f"<t:{int(d['when'].timestamp())}:R>", "inline": True})
+    elif age_txt:
+        fields.append({"name": "Found", "value": age_txt, "inline": True})
+    level, why = cancel_risk(d)
+    fields.append({"name": "Cancel risk (estimate)", "value": level + (f": {', '.join(why)}" if why else ""), "inline": False})
     e = {
         "title": ("🚨 " + d["title"])[:256],
         "url": d["link"],
         "description": desc,
         "color": 0xE53935,
         "fields": fields,
-        "footer": {"text": "Price errors can sell out or be canceled by the retailer. Move fast, no guarantees."},
+        "footer": {"text": "Order fast, use a card (not gift card/store credit), don't contact support, and expect some to cancel. Guide: #guides"},
     }
     if d["when"]:
         e["timestamp"] = d["when"].isoformat()

@@ -124,6 +124,9 @@ def build_embed(ev, face, tm_url, cfg, now):
         margin_pct = margin / face * 100
         lines.append(f"Face value from **${face:,.0f}** → about **{'+' if margin >= 0 else ''}${margin:,.0f}** "
                      f"per ticket after {int(cfg['seller_fee'] * 100)}% seller fees ({margin_pct:+.0f}%)")
+        be = face / (1 - cfg["seller_fee"])
+        lines.append(f"Break-even: you need to resell above **${be:,.0f}** per ticket to make money"
+                     + (" ✅ median clears it" if median and median > be else " ⚠️ median doesn't clear it yet"))
     else:
         lines.append("Face value: not on Ticketmaster's primary sale right now")
     for label, key in (("Presale", "presale1Date"), ("Presale 2", "presale2Date"), ("On sale", "onsaleDate")):
@@ -139,7 +142,7 @@ def build_embed(ev, face, tm_url, cfg, now):
         "url": tm_url or ev.get("url"),
         "description": "\n".join(lines),
         "color": 0xEF4444 if hot else (0xF59E0B if tag.startswith("💰") else 0x64748B),
-        "footer": {"text": "Resale prices move fast and are not guaranteed. Check the event's transfer and resale rules before buying."},
+        "footer": {"text": "Resale prices move fast and are not guaranteed. Check transfer/resale rules before buying. Ticket guide: #guides"},
     }, hot
 
 

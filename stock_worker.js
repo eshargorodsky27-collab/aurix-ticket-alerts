@@ -89,10 +89,10 @@ const RECAP_CHANNEL = "1579181490657300510"; // #wins
 
 const COMMANDS = [ALERT_CMD, PRICE_CMD, {
   name: "stock",
-  description: "Check which stores near a ZIP have a product on the shelf",
+  description: "Check which stores near you have a product on the shelf",
   options: [
     { type: 3, name: "product", description: "What to look for, e.g. pokemon elite trainer box", required: true, max_length: 80 },
-    { type: 3, name: "zip", description: "5-digit ZIP code", required: true, min_length: 5, max_length: 5 },
+    { type: 3, name: "zip", description: "5-digit ZIP (optional once you've saved one)", required: false, min_length: 5, max_length: 5 },
     { type: 3, name: "store", description: "Which store (default Best Buy)", required: false,
       choices: Object.entries(STORES).map(([value, s]) => ({ name: s.name, value })) },
   ],
@@ -130,15 +130,32 @@ async function editReply(env, token, payload) {
 
 const pick = (o, ...keys) => { for (const k of keys) if (o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k]; };
 
+// ZIP a member already gave us: /stock, the #clearance panel, or the #local-flips panel
+async function savedZip(env, uid) {
+  if (!env.SUBS || !uid) return "";
+  return (await env.SUBS.get(`zip:${uid}`)) || (await pfUsers(env, "clearance"))[uid]?.zip
+    || ((await env.SUBS.get("lf:users", "json")) || {})[uid]?.zip || "";
+}
+function storeFromText(s) {
+  const t = String(s || "").toLowerCase();
+  if (/target/.test(t)) return "target";
+  if (/home|depot|hd/.test(t)) return "homedepot";
+  if (/game|stop/.test(t)) return "gamestop";
+  return "bestbuy";
+}
+
 async function startLookup(interaction, env, origin) {
   const opts = Object.fromEntries((interaction.data.options || []).map((o) => [o.name, o.value]));
   const q = String(opts.product || "").trim();
-  const zip = String(opts.zip || "").trim();
+  const uid = interaction.member?.user?.id || interaction.user?.id;
+  let zip = String(opts.zip || "").trim();
   const storeKey = STORES[opts.store] ? opts.store : "bestbuy";
   const store = STORES[storeKey];
-  if (!/^\d{5}$/.test(zip)) {
-    return editReply(env, interaction.token, { content: "Please enter a 5-digit ZIP code." });
+  if (!zip) zip = await savedZip(env, uid);
+  if (!/^\d{5}$/.test(zip || "")) {
+    return editReply(env, interaction.token, { content: "Add your ZIP once, like `/stock product:… zip:07722`, and I'll remember it. (Or set it on the #clearance or #local-flips panel.)" });
   }
+  if (opts.zip && env.SUBS) await env.SUBS.put(`zip:${uid}`, zip);
   const cb = new URL(origin + "/apify-done");
   cb.searchParams.set("t", interaction.token);
   cb.searchParams.set("s", storeKey);
@@ -157,7 +174,9 @@ async function startLookup(interaction, env, origin) {
     body: JSON.stringify(input),
   });
   if (!r.ok) {
-    return editReply(env, interaction.token, { content: `Couldn't start the ${store.name} check right now (${r.status}). Try again in a minute.` });
+    return editReply(env, interaction.token, { content: r.status === 402 || r.status === 403
+      ? "💤 Stock checks are paused: the bot's monthly data budget is used up. They'll be back when it resets."
+      : `Couldn't start the ${store.name} check right now (${r.status}). Try again in a minute.` });
   }
   await editReply(env, interaction.token, {
     content: `🔎 Checking **${store.name}** stores near **${zip}** for **${q}**… this takes about 30–60 seconds.`,
@@ -199,6 +218,12 @@ async function finishLookup(url, request, env) {
     const reg = pick(r, "regularPrice");
     let head = price != null ? `**$${Number(price).toFixed(2)}**` : "";
     if (reg && price != null && Number(reg) > Number(price)) head += ` ~~$${Number(reg).toFixed(2)}~~`;
+    if (price != null) {
+      const c = Math.round(Number(price) * 100) % 100;
+      if (Number(price) === 0.01) head += "\n🪙 **Penny item**: usually being pulled; scan it in the app first";
+      else if (store.name === "Home Depot" && c === 6) head += "\n🏷️ Ends in .06: clearance, usually drops again";
+      else if (store.name === "Home Depot" && (c === 3 || c === 2)) head += "\n🏷️ Ends in .0" + c + ": usually the final markdown";
+    }
     const online = pick(r, "onlineAvailable", "onlineStatus");
     if (online !== undefined) head += `${head ? " · " : ""}online: ${online === true || online === "IN_STOCK" ? "in stock" : "sold out"}`;
     embeds.push({
@@ -612,7 +637,7 @@ const PANELS = {
     fields: [
       { id: "zip", label: "Your ZIP code", ph: "07722", req: true, max: 5 },
       { id: "miles", label: "How far will you drive? (miles, 5-60)", ph: "20", req: true, max: 2 },
-      { id: "kw", label: "What are you looking for? (blank = anything)", ph: "dewalt, milwaukee, grill, christmas", req: false, max: 300 },
+      { id: "kw", label: "What are you looking for? (blank = anything)", ph: "dewalt, grill, penny item, hidden clearance", req: false, max: 300 },
       { id: "pct", label: "Minimum % off (optional)", ph: "70", req: false, max: 3 },
       { id: "max", label: "Max price $ (optional)", ph: "300", req: false, max: 6 },
     ],
@@ -661,13 +686,17 @@ function pfPanel(feed) {
       "**📋 My filters**: see what you set (only you can see it)",
       "**⏸️ Pause / resume**: stop pings without losing your filters",
       "**🗑️ Clear**: remove your filters", "",
+      ...(feed === "clearance" ? ["**📦 Check stock near me**: see which stores near your ZIP have an item on the shelf (Home Depot, Target, Best Buy, GameStop)", "",
+        "Tip: add `penny item`, `hidden clearance` or `final markdown` to what you're looking for to get pinged for those."] : []),
       "Everyone still sees every deal here. You just get pinged for yours."].join("\n") }],
     components: [{ type: 1, components: [
       { type: 2, style: 1, custom_id: `pf:${feed}:set`, label: "Set my filters", emoji: { name: "🎯" } },
       { type: 2, style: 2, custom_id: `pf:${feed}:me`, label: "My filters", emoji: { name: "📋" } },
       { type: 2, style: 2, custom_id: `pf:${feed}:pause`, label: "Pause / resume", emoji: { name: "⏸️" } },
       { type: 2, style: 4, custom_id: `pf:${feed}:clear`, label: "Clear", emoji: { name: "🗑️" } },
-    ] }],
+    ] }, ...(feed === "clearance" ? [{ type: 1, components: [
+      { type: 2, style: 3, custom_id: "pf:clearance:stock", label: "Check stock near me", emoji: { name: "📦" } },
+    ] }] : [])],
   };
 }
 async function handlePanel(interaction, env) {
@@ -719,6 +748,13 @@ async function handlePanel(interaction, env) {
     await save();
     const extra = feed === "clearance" ? "\n\nYour area's stores get checked starting with the next daily clearance scan (about 8:45 AM)." : "";
     return eph(`✅ Saved!\n${pfSummary(feed, u)}${u.note ? `\n_${u.note}_` : ""}${extra}`);
+  }
+  if (interaction.type === 3 && action === "stock") {
+    return json({ type: 9, data: { custom_id: "pf:clearance:stockgo", title: "Check stock near me", components: [
+      { type: 1, components: [{ type: 4, custom_id: "product", label: "What item?", style: 1, required: true, max_length: 80, placeholder: "dewalt 20v drill" }] },
+      { type: 1, components: [{ type: 4, custom_id: "store", label: "Store: Home Depot, Target, Best Buy or GameStop", style: 1, required: true, max_length: 20, value: "Home Depot" }] },
+      { type: 1, components: [{ type: 4, custom_id: "zip", label: "ZIP (blank = your saved ZIP)", style: 1, required: false, max_length: 5, value: me?.zip || undefined }] },
+    ] } });
   }
   if (interaction.type === 3 && action === "me") return eph(pfSummary(feed, me));
   if (interaction.type === 3 && action === "pause") {
@@ -908,6 +944,14 @@ export default {
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("bad signature", { status: 401 });
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
+    if (interaction.type === 5 && interaction.data?.custom_id === "pf:clearance:stockgo") {
+      if (!(await isAllowed(interaction, env))) return eph("🔒 Stock checks are a **Premium** perk. Grab Premium in #get-started.");
+      const v = Object.fromEntries(interaction.data.components.map((r) => [r.components[0].custom_id, String(r.components[0].value || "").trim()]));
+      const fake = { ...interaction, data: { ...interaction.data, options: [
+        { name: "product", value: v.product }, { name: "store", value: storeFromText(v.store) }, ...(v.zip ? [{ name: "zip", value: v.zip }] : []) ] } };
+      ctx.waitUntil(startLookup(fake, env, url.origin));
+      return json({ type: 5, data: { flags: 64 } });
+    }
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("pf:")) {
       return handlePanel(interaction, env);
     }

@@ -1,0 +1,47 @@
+{
+  "_help": "Posted once into #guides by post_guides.py (in this order). Edit the text here and run the 'Post guides' workflow with repost=true to replace them.",
+  "guides": [
+    {
+      "key": "start",
+      "title": "👋 Start here: how Aurix works",
+      "color": 5793266,
+      "description": "Aurix finds deals and flips for you and pings you only for the ones you care about. Here's the 2-minute tour.\n\n**1. Set your filters (do this first)**\nThese channels have a pinned panel with buttons. Tap **🎯 Set my filters** once and you'll get @pinged only for your matches:\n• **#local-flips**: your ZIP, how far you'll drive, what you flip\n• **#clearance**: your ZIP and what you want (try `penny item` or `hidden clearance`)\n• **#flight-deals**: your home airports, where you want to go, max price\n• **#amazon-deals**: what you're shopping for, % off, max price\n\n**2. Where the deals are**\n• **#price-errors**: items priced way too low. Act fast, read the cancel-risk line\n• **#local-flips**: Marketplace listings under what they sell for on eBay\n• **#clearance** / **#restocks**: store deals and restocks near you\n• **#gpu-deals**, **#pokemon-tcg**, **#sneaker-drops**, **#amazon-deals**, **#flight-deals**\n• **#presale-alerts**: ticket presales and on-sales\n\n**3. Commands (type them in any channel)**\n• `/price item:` what something actually sold for on eBay (used vs new)\n• `/stock product:` which stores near you have it on the shelf\n• `/alerts`: get DMs for keywords in any feed\n\n**4. Post your wins in #wins** 🏆 Every Sunday the bot posts the week's best deals there.\n\nNew to flipping? Read **Flipping 101** below next."
+    },
+    {
+      "key": "flip101",
+      "title": "💸 Flipping 101: buy low, sell on eBay",
+      "color": 2278750,
+      "description": "**The only number that matters is what it SOLD for**, not what people are asking. Use `/price item:<thing>` before you buy anything. It shows real eBay sales from the last 30 days, split into used and new.\n\n**Do the math before you buy**\nProfit ≈ sold price − eBay fees (about 13%) − shipping − what you paid.\nExample: sells for $300 → minus ~$39 fees → minus ~$20 shipping → you keep ~$241. Pay $150 and you make ~$91.\n\n**Rules that save beginners money**\n• Only buy what has **lots of recent sales** (5+ a month). One sale is not a market.\n• Compare **same model, same condition**. A PS5 Slim isn't a PS5 Pro, and used isn't sealed.\n• Ignore crazy outliers and 'Best Offer' prices (eBay hides what they really sold for).\n• Start small. Flip 1–2 items, learn shipping and listing, then scale.\n\n**Listing tips**\n• Real photos of the actual item, every angle, serial number visible.\n• Title = brand + model + key specs + condition.\n• Price near the recent median, then lower slowly if it doesn't sell.\n• Ship fast and pack well. Good feedback = more sales."
+    },
+    {
+      "key": "errors",
+      "title": "🚨 Price errors: how to actually get them",
+      "color": 15022389,
+      "description": "A price error is when a store lists something way too cheap by mistake. They disappear in minutes, and **stores can cancel them**.\n\n**Read the cancel-risk line on every post**\n🟢 Lower · 🟡 Medium · 🔴 High. It's an estimate based on how deep the cut is, who sells it (third-party sellers cancel the most), and whether the store is known for canceling.\n\n**How to order**\n• **Go fast.** Use saved card + address. Check out first, think later.\n• Use a **credit card**, not a gift card or store credit, so a cancel refunds cleanly.\n• Don't buy huge quantities. Big orders get canceled first.\n• **Don't contact support** about the price. That's how orders get flagged.\n• Wait for the **shipping confirmation** before you count it as a win.\n\n**If it's canceled**, you get refunded. That's the cost of playing. The ones that ship can be huge."
+    },
+    {
+      "key": "clearance",
+      "title": "🏷️ Clearance, penny items and hidden clearance",
+      "color": 16347926,
+      "description": "**Home Depot price endings** (usually, not guaranteed):\n• **.06**: on clearance, often drops again in a few weeks\n• **.03 / .02**: usually the **final markdown**. Buy now or it's gone\n• **.01**: a **penny item**. It's being pulled; registers often block the sale\n\n**Target**: the small number in the top-right of a red clearance tag is the % off (15, 30, 50, 70, 90). Higher = closer to the final price.\n\n**Hidden clearance** = the store price is much lower than online, often without a sign on the shelf. Aurix flags these with 🕵️.\n\n**Before you drive**\n• Tap **📦 Check stock near me** on the #clearance panel (or `/stock`) to see which nearby stores have it on the shelf.\n• Store stock numbers are often wrong. Call ahead for big trips.\n• Scan the item in the store's app at the shelf to see the real price.\n• Be polite with staff. Don't argue over penny items; stores don't have to sell them."
+    },
+    {
+      "key": "local",
+      "title": "📍 Local flips: stay safe and don't get scammed",
+      "color": 1543906,
+      "description": "Every #local-flips post shows how many eBay sales it's based on and the range. Tap **eBay used sales** to check them yourself.\n\n**Before you go**\n• Message the seller: ask if it still works, why they're selling, and for a photo with today's date or their name on paper.\n• Too cheap + seller rushing you = red flag.\n\n**At the meetup**\n• Meet in public: police station 'safe exchange' spots, busy store lobbies. Daylight. Bring someone.\n• **Test it before paying**: power on, every button, charger, controllers.\n• **Phones**: check it's not iCloud/Google locked and the IMEI isn't blacklisted.\n• **GPUs**: ask to see it running, or meet where you can plug it in. Check for missing screws or seals.\n• **Consoles**: sign in, check for bans/errors, check the serial matches the box.\n• Pay with cash or a payment app with protection. Never pay a deposit to hold an item.\n\n**Flip it**: list it on eBay that day with your own photos. Use `/price` to set your price."
+    },
+    {
+      "key": "tickets",
+      "title": "🎟️ Ticket flipping: presales to profit",
+      "color": 16729156,
+      "description": "**How it works**: buy at face value during a presale or on-sale, then resell above face on StubHub/SeatGeek/Vivid. Most events sell **below** face, so pick carefully.\n\n**Picking events (read the 🔥 HOT FLIP / 💰 FLIP WATCH posts)**\n• Look for the **break-even line**: resale has to beat face + ~15% seller fees.\n• Stadium tours, first-time-in-years artists and small venues for big names flip best.\n• Avoid events with lots of dates in the same city. Supply kills prices.\n\n**Getting tickets**\n• Sign up for **Verified Fan / artist presales** early (we post them in #presale-alerts).\n• Have accounts ready: Ticketmaster, card saved, logged in before the queue opens.\n• Join the queue a few minutes early on one device per account. Don't refresh in the queue.\n• Buy 2–4 seats together. Pairs sell fastest. Lower bowl / floor sells best.\n\n**Selling**\n• Check the event's **transfer and resale rules first**. Some artists cap or block resale.\n• List a little under the lowest comparable seats to sell fast, or hold if prices are climbing.\n• Prices usually peak right after a sellout and again close to the date. Never hold to the last day without a plan."
+    },
+    {
+      "key": "commands",
+      "title": "🧰 Commands cheat sheet",
+      "color": 9807270,
+      "description": "`/price item:<thing> condition:<any|used|new>`\nWhat it really sold for on eBay in the last 30 days: median, range, used vs new, recent sales. Best Offer sales are left out. (8 checks a day.)\n\n`/stock product:<thing> store:<Best Buy|Target|Home Depot|GameStop>`\nWhich stores near your saved ZIP have it on the shelf. Add `zip:12345` the first time and the bot remembers it.\n\n`/alerts add`, `/alerts list`, `/alerts remove`\nGet a DM when any feed posts something matching your keywords (e.g. `rtx 5090`, `EWR`).\n\n**Panels** (pinned in #local-flips, #clearance, #flight-deals, #amazon-deals): set your ZIP and filters with buttons and get @pinged for matches. **⏸️ Pause** any time.\n\nQuestions? Ask in chat. Staff and members help."
+    }
+  ]
+}
