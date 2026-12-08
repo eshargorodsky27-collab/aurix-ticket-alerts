@@ -779,17 +779,17 @@ async function handlePanel(interaction, env) {
 // feeds already match against (lf:users, pf:<feed>). Typos are corrected on save (fixText) and
 // near-misses still match at ping time (fuzzy matching in pfMatch).
 const WANTS = [
-  { value: "lf:gpu", group: "local", label: "Graphics cards", desc: "RTX 4090 / 4080 / 4070 / 3080 listed under eBay value", emoji: "🖥️" },
-  { value: "lf:console", group: "local", label: "Consoles", desc: "PS5, Xbox Series X, Switch OLED", emoji: "🎮" },
-  { value: "lf:handheld", group: "local", label: "Handhelds & VR", desc: "Steam Deck OLED, Meta Quest 3", emoji: "🕹️" },
-  { value: "lf:apple", group: "local", label: "Apple", desc: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra", emoji: "🍎" },
-  { value: "pokemon", group: "stores", label: "Pokémon TCG", desc: "ETBs, booster bundles and card deals near you", emoji: "🎴" },
-  { value: "clearance", group: "stores", label: "Clearance", desc: "Home Depot + Target clearance near you (your keywords)", emoji: "🏷️" },
-  { value: "restocks", group: "stores", label: "Restocks", desc: "What you list in Keywords, back in stock near you", emoji: "🔄" },
+  { value: "lf:gpu", group: "local", label: "Local flips · GPUs", desc: "RTX 4090/4080/4070/3080 on Marketplace under eBay value", emoji: "🖥️" },
+  { value: "lf:console", group: "local", label: "Local flips · Consoles", desc: "PS5, Xbox Series X, Switch OLED", emoji: "🎮" },
+  { value: "lf:handheld", group: "local", label: "Local flips · Handhelds & VR", desc: "Steam Deck OLED, Meta Quest 3", emoji: "🕹️" },
+  { value: "lf:apple", group: "local", label: "Local flips · Apple", desc: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra", emoji: "🍎" },
+  { value: "pokemon", group: "stores", label: "Pokémon TCG near me", desc: "ETBs, booster bundles and card deals near you", emoji: "🎴" },
+  { value: "clearance", group: "stores", label: "Clearance near me", desc: "Home Depot + Target clearance near you (your keywords)", emoji: "🏷️" },
+  { value: "restocks", group: "stores", label: "Restocks near me", desc: "What you list in Keywords, back in stock near you", emoji: "🔄" },
   { value: "errors", group: "online", label: "Price errors", desc: "Items priced way too low by mistake", emoji: "🚨" },
   { value: "amazon", group: "online", label: "Amazon deals", desc: "Only deals matching your Amazon keywords", emoji: "🛒" },
-  { value: "gpu", group: "online", label: "GPU deals", desc: "Graphics card deals online", emoji: "💻" },
-  { value: "sneakers", group: "online", label: "Sneakers", desc: "Hyped releases with resale value + sneaker deals", emoji: "👟" },
+  { value: "gpu", group: "online", label: "GPU deals online", desc: "Graphics card deals online", emoji: "💻" },
+  { value: "sneakers", group: "online", label: "Sneaker drops + deals", desc: "Hyped releases with resale value + sneaker deals", emoji: "👟" },
   { value: "flights", group: "online", label: "Flight deals", desc: "Cheap fares from your home airports", emoji: "✈️" },
 ];
 const WANT_GROUPS = [
@@ -816,7 +816,7 @@ function wantPicker(p, note = "") {
     "**🔔 What should Aurix ping you for?**",
     "Open each menu and tick what you want. It saves as soon as you close a menu.",
     "",
-    picked.length ? `**On (${picked.length}):** ${picked.map((o) => `${o.emoji} ${o.group === "local" ? "Local flips: " : ""}${o.label}`).join(" · ")}` : "**On:** nothing yet",
+    picked.length ? `**On (${picked.length}):** ${picked.map((o) => `${o.emoji} ${o.label}`).join(" · ")}` : "**On:** nothing yet",
     needLoc ? "⚠️ Set your **📍 Location** so the nearby ones can find you." : "",
     note,
   ].filter(Boolean).join("\n");
@@ -939,13 +939,13 @@ function profileSummary(p) {
   const W = (v) => WANTS.find((x) => x.value === v);
   const lines = [];
   lines.push(p.zip ? `📍 **${p.place || p.zip}** (${p.zip}) · within **${p.miles} mi**` : "📍 Location: **not set** (tap 📍 Location)");
-  lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => { const o = W(v); return o ? `${o.emoji} ${o.group === "local" ? "Local flips: " : ""}${o.label}` : v; }).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
+  lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => { const o = W(v); return o ? `${o.emoji} ${o.label}` : v; }).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
   if (p.kw?.amazon?.length) lines.push(`🛒 Amazon: ${p.kw.amazon.join(", ")}`);
   if (p.kw?.clearance?.length) lines.push(`🏷️ Clearance: ${p.kw.clearance.join(", ")}`);
   if (p.kw?.restocks?.length) lines.push(`🔄 Restocks: ${p.kw.restocks.join(", ")}`);
   if (p.pct) lines.push(`📉 At least ${p.pct}% off (Amazon + clearance)`);
   if ((p.want || []).some((v) => v.startsWith("lf:"))) lines.push(`💰 Local flips: at least $${p.minProfit ?? 40} profit`);
-  if ((p.airports || []).length) lines.push(`✈️ From ${p.airports.join(", ")}${p.dest?.length ? ` to ${p.dest.join(", ")}` : ""}${p.flightMax ? ` under $${p.flightMax}` : ""}`);
+  if ((p.airports || []).length) lines.push(`✈️ From ${p.airports.map((a) => a.toUpperCase()).join(", ")}${p.dest?.length ? ` to ${p.dest.join(", ")}` : ""}${p.flightMax ? ` under $${p.flightMax}` : ""}`);
   const warn = [];
   if ((p.want || []).some((v) => v.startsWith("lf:") || v === "clearance" || v === "restocks" || v === "pokemon") && !p.zip) warn.push("set your 📍 location so nearby deals can find you");
   if ((p.want || []).includes("flights") && !(p.airports || []).length) warn.push("add your ✈️ airports");
