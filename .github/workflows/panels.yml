@@ -1,0 +1,23 @@
+name: Post filter panels
+
+on:
+  workflow_dispatch:
+    inputs:
+      feed:
+        description: "Which channel's panel to post"
+        type: choice
+        default: all
+        options: [all, flights, amazon, clearance, local-flips]
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post panel
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+        run: python3 panel.py ${{ inputs.feed }}
