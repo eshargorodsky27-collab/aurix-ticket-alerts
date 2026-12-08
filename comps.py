@@ -24,6 +24,13 @@ def real_sale(r):
     return not r.get("soldPriceMax")
 
 
+# strict eBay condition ids: 1000 = New (sealed), 3000 = Used. "New other / open box" and
+# "for parts" are left out so neither side gets dragged up or down.
+COND_IDS = {"new": 1000, "used": 3000}
+SEALED_WORDS = re.compile(r"\b(sealed|brand new|bnib|nisb|new in box|unopened|never opened)\b", re.I)
+OPENED_WORDS = re.compile(r"\b(used|pre-?owned|open(ed)? box|opened|like new|refurbished|renewed|tested|no box)\b", re.I)
+
+
 def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, filters=None):
     """Return {term: {"median", "p25", "p75", "count"}} for each term (cached).
     filters: optional {term: {"must": [...], "not": [...]}} applied to eBay titles, so e.g.
@@ -32,7 +39,7 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
     cache = load_json(CACHE, {})
     now = datetime.now(timezone.utc)
     def key(t):
-        k = t if condition == "any" else f"{t}|{condition}"
+        k = t if condition == "any" else f"{t}|{condition}|c2"
         return k + "|f3" if t in filters else k
 
     def has(low, words):
@@ -41,6 +48,9 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
     def keep(t, title):
         low = (title or "").lower()
         f = filters.get(t) or {}
+        # eBay sellers mislabel condition: keep sealed listings out of "used" sales and opened ones out of "new"
+        if condition == "used" and SEALED_WORDS.search(low) or condition == "new" and OPENED_WORDS.search(low):
+            return False
         if JUNK.search(low) or not all(any(a in low for a in w.split("|")) for w in f.get("must", [])) \
                 or has(low, f.get("not", [])):
             return False
@@ -51,6 +61,7 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
         try:
             rows = run_actor(ACTOR, {"keywords": stale, "ebaySite": "ebay.com", "daysToScrape": days,
                                      "count": max_results, "itemCondition": condition,
+                                     **({"conditionId": COND_IDS[condition]} if condition in COND_IDS else {}),
                                      "itemLocation": "domestic"}, timeout=280)
         except Exception as e:
             print(f"[warn] eBay comps: {e}")

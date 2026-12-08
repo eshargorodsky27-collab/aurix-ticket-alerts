@@ -39,11 +39,35 @@ def km(a_lat, a_lon, b_lat, b_lon):
     return 12742 * math.asin(math.sqrt(h))
 
 
-def is_new(r, title):
-    cond = str(first(r, "condition", default="")).strip().lower()
-    if "like new" in cond or "like new" in title.lower() or "used" in cond:
-        return False
-    return cond == "new" or bool(SEALED.search(title))
+USED_HINT = re.compile(r"\b(used|pre-?owned|opened|open box|like new|lightly used|barely used|works (great|perfect)|"
+                       r"tested|refurb(ished)?|renewed|scratches|scuffs?|missing|no box|without box)\b", re.I)
+
+
+def condition_of(r, title):
+    """Read the condition the seller picked on Marketplace (returned on every listing), check it
+    against the title, and return (kind, label, value_factor).
+    kind: "new" -> compared with eBay sealed/new sales, "used" -> eBay used sales.
+    Sellers often tick "New" on opened items, so anything the title says is used wins.
+    "Used - fair" is worth less than a typical used sale, so its value is cut 15%."""
+    cond = str(first(r, "condition", default="") or "").strip().lower()
+    attrs = r.get("attributes")
+    if not cond and isinstance(attrs, (list, dict)):
+        items = attrs.items() if isinstance(attrs, dict) else [(a.get("name") or a.get("label") or "", a.get("value") or "")
+                                                                for a in attrs if isinstance(a, dict)]
+        cond = next((str(v).lower() for k, v in items if "condition" in str(k).lower()), "")
+    low = title.lower()
+    title_used = bool(USED_HINT.search(low))
+    if cond.startswith("new") and not title_used:
+        return "new", "New", 1.0
+    if "fair" in cond or "for parts" in cond:
+        return "used", "Used - fair", 0.85
+    if "like new" in cond:
+        return "used", "Used - like new", 1.0
+    if "used" in cond or "good" in cond or title_used:
+        return "used", "Used - good" if "good" in cond else "Used", 1.0
+    if SEALED.search(low):  # no label from the seller, but the title says sealed
+        return "new", "New (from title)", 1.0
+    return "used", "Used (not stated)", 1.0  # unknown -> compare to used sales: the lower, safer value
 
 
 def geocode(city, state, cache):
@@ -125,7 +149,7 @@ def verify(cands, cfg):
             print(f"  [drop] {p['title'][:50]}: under {cfg.get('min_matches', 5)} matching eBay sales")
             continue
         ship = cfg.get("ship_cost", {}).get(p["s"].get("cat"), 20)
-        value = float(c["median"])
+        value = float(c["median"]) * p.get("factor", 1.0)
         if value < p["s"].get("floor", 0):
             print(f"  [drop] {p['title'][:50]}: eBay ${value:,.0f} is under the ${p['s']['floor']} sanity floor")
             continue
@@ -254,13 +278,17 @@ def main():
             keys, ok = matched_keys(s, low)
             if s.get("require_key") and not ok:
                 continue
-            kind = "new" if (is_new(r, title) or s.get("always_new")) else "used"
+            kind, cond_label, factor = condition_of(r, title)
+            if "fair" in cond_label.lower() and s.get("cat") in ("gpu", "console", "handheld"):
+                continue  # "fair" electronics are usually faulty or heavily worn: not worth the risk
+            if s.get("always_new") and kind != "new":
+                continue  # sealed-only items (LEGO, Pokémon): anything opened or used is skipped
             if s.get("require_key"):
                 value, ratio, profit = None, 0.0, 0.0  # the exact-model check below decides
             else:
                 if kind not in vals:
                     continue
-                value = vals[kind]
+                value = vals[kind] * factor
                 ratio = price / value
                 profit = value * 0.87 - price
                 # rough screen only; every candidate is re-priced against its exact model below
@@ -269,7 +297,8 @@ def main():
             seen_now.add(lid)
             n += 1
             posts.append({"ratio": ratio, "s": s, "r": r, "lid": lid, "title": title, "price": price,
-                          "value": value, "kind": kind, "profit": profit, "hub": hub})
+                          "value": value, "kind": kind, "profit": profit, "hub": hub,
+                          "cond": cond_label, "factor": factor})
         print(f"[info] {s['query']} @ {hub['name']}: {len(rows)} new, {n} candidates")
 
     posts.sort(key=lambda p: p["ratio"])
@@ -292,8 +321,10 @@ def main():
                  f"most between ${c['p25']:,.0f} and ${c['p75']:,.0f}",
                  f"💰 Est. profit: **~${p['profit']:,.0f}** after 13% eBay fees and ~${p['ship']} shipping",
                  f"📍 {where}"]
-        if first(r, "condition"):
-            lines.append(f"Condition listed: {r['condition']}")
+        seller = first(r, "condition")
+        lines.append(f"🏷️ Condition: **{p.get('cond', 'Used')}**" + (f" (seller marked: {seller})" if seller and seller != p.get('cond') else "")
+                     + f" · compared with eBay **{'new/sealed' if p['kind'] == 'new' else 'used'}** sales"
+                     + (", value cut 15% for fair condition" if p.get("factor", 1) < 1 else ""))
         embed = {"title": title[:256], "url": first(r, "url"), "description": "\n".join(lines), "color": 0x1877F2,
                  "footer": {"text": "Local flip · auto-removed after 24h · check it in person, test it, make sure it isn't stolen"}}
         if first(r, "imageUrl"):
