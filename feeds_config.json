@@ -38,11 +38,20 @@
    "username": "Aurix Clearance",
    "input": {
     "mode": "search",
-    "keywords": [],
+    "keywords": [
+     "video games",
+     "lego",
+     "pokemon cards",
+     "headphones",
+     "tv",
+     "kitchen appliances",
+     "vacuum",
+     "toys"
+    ],
     "onlyClearance": true,
     "onlyInStock": true,
     "minDiscountPercent": 50,
-    "maxProductsPerSearch": 150
+    "maxProductsPerSearch": 20
    },
    "post_changes": [
     "new_item",
