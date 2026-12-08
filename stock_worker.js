@@ -269,6 +269,8 @@ async function finishPrice(url, request, env) {
   const rows = d.ok ? await d.json() : [];
   const num = (v) => { const m = String(v ?? "").match(/\d[\d,]*(?:\.\d+)?/); return m ? Number(m[0].replace(/,/g, "")) : NaN; };
   const sold = rows.map((r) => ({ ...r, soldPrice: num(r.soldPrice), soldDate: r.endedAt || r.endedDate }))
+    // Best Offer sales show the asking price (real price hidden) and ranges are multi-variant: both overstate
+    .filter((r) => !(r.isBestOfferAccepted || r.listingType === "best_offer_accepted" || r.soldPriceMax))
     .filter((r) => r.soldPrice > 0 && !/for parts|parts only|not working|broken|as[- ]is|\bpcb\b|board only|box only|empty box|case only|backplate|fans? only|cooler only|no chip|replacement|bracket|heatsink|cable|\bdonor\b/i.test(r.title || ""))
     .sort((a, b) => String(b.soldDate || "").localeCompare(String(a.soldDate || "")));
   const stats = {};
@@ -301,7 +303,7 @@ async function finishPrice(url, request, env) {
       description: lines.join("\n").slice(0, 4000),
       color: 0x22c55e,
       thumbnail: sold[0].thumbnailUrl ? { url: sold[0].thumbnailUrl } : undefined,
-      footer: { text: "Last 30 days of completed eBay sales · prices exclude shipping · not a guarantee" },
+      footer: { text: "Last 30 days of eBay sales · Best Offer sales left out (eBay hides their real price) · excludes shipping" },
     }],
   });
   return new Response("ok");

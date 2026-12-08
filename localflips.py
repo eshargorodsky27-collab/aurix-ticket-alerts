@@ -69,9 +69,49 @@ def has_word(low, words):
 
 def title_ok(s, low):
     """must words present; no 'not' words; accessory words only if an allow word says it's the real thing."""
-    if not all(w in low for w in s.get("must", [])) or has_word(low, s.get("not", [])):
+    if not all(any(a in low for a in w.split("|")) for w in s.get("must", [])) or has_word(low, s.get("not", [])):
         return False
     return not (has_word(low, s.get("acc", [])) and not has_word(low, s.get("allow", [])))
+
+
+def precise(s, low):
+    """eBay search + title rules for the exact model in this listing, e.g. 'PS5 slim disc'
+    only compares against slim disc sales, never Pro, digital or bundles."""
+    keys = [k for k in s.get("keys", []) if has_word(low, [k])]
+    q = " ".join([s["comp"]] + keys)
+    rules = {"must": s.get("must", []) + keys, "acc": s.get("acc", []), "allow": s.get("allow", []),
+             "not": s.get("not", []) + [x for x in s.get("exclusive", []) if x not in keys]}
+    return q, rules
+
+
+def verify(cands, cfg):
+    """Re-price each candidate against eBay sales of the same model and condition (real sale
+    prices only), then keep it only if it still clears the ratio and profit bars."""
+    by_kind = {}
+    for p in cands:
+        q, rules = precise(p["s"], p["title"].lower())
+        p["q"] = q
+        by_kind.setdefault(p["kind"], {})[q] = rules
+    got = {k: ebay_comps(list(v), condition=k, max_results=cfg.get("verify_listings", 30),
+                         filters=v, max_age_days=2) for k, v in by_kind.items()}
+    out = []
+    for p in cands:
+        c = got.get(p["kind"], {}).get(p["q"])
+        if not c or (c.get("count") or 0) < cfg.get("min_matches", 5):
+            print(f"  [drop] {p['title'][:50]}: under {cfg.get('min_matches', 5)} matching eBay sales")
+            continue
+        ship = cfg.get("ship_cost", {}).get(p["s"].get("cat"), 20)
+        value = float(c["median"])
+        profit = value * 0.87 - ship - p["price"]
+        ratio = p["price"] / value
+        if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]) or profit < cfg.get("min_profit", 40):
+            print(f"  [drop] {p['title'][:50]}: ${p['price']:,.0f} vs ${value:,.0f} matched, profit ${profit:,.0f}")
+            continue
+        p.update(value=value, profit=profit, ratio=ratio, ship=ship, comp=c)
+        out.append(p)
+    out.sort(key=lambda p: p["ratio"])
+    print(f"[info] verified {len(out)} of {len(cands)} candidates against exact-model eBay sales")
+    return out
 
 
 def make_hubs(cfg, users):
@@ -163,8 +203,6 @@ def main():
                 if not lid or lid in state["posted"] or lid in seen_now or not price or bad.search(title):
                     continue
                 low = title.lower()
-                if not all(w in low for w in s.get("must", [])):
-                    continue
                 if not title_ok(s, low):
                     continue
                 kind = "new" if is_new(r, title) else "used"
@@ -173,7 +211,8 @@ def main():
                 value = vals[kind]
                 ratio = price / value
                 profit = value * 0.87 - price
-                if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]) or profit < min_profit:
+                # rough screen only; every candidate is re-priced against its exact model below
+                if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"] + 0.15):
                     continue
                 seen_now.add(lid)
                 n += 1
@@ -184,6 +223,7 @@ def main():
             time.sleep(1)
 
     posts.sort(key=lambda p: p["ratio"])
+    posts = verify(posts[:cfg.get("max_verify", 10)], cfg)
     sent = 0
     for p in posts[:cfg["max_posts"]]:
         r, s, title = p["r"], p["s"], p["title"]
@@ -195,9 +235,12 @@ def main():
         pings = who_to_ping(users, s.get("cat", ""), point, p["profit"])
         label = "sealed/new" if p["kind"] == "new" else "used"
         comp_url = ("https://www.ebay.com/sch/i.html?LH_Sold=1&LH_Complete=1&LH_ItemCondition="
-                    + ("1000" if p["kind"] == "new" else "3000") + "&_nkw=" + urllib.parse.quote(s["comp"]))
-        lines = [f"**${p['price']:,.0f}** on Marketplace · {label} ones sold for **${p['value']:,.0f}+** on eBay (30 days)",
-                 f"💰 Est. profit after eBay fees: **~${p['profit']:,.0f}** ({(1 - p['ratio']) * 100:.0f}% under)",
+                    + ("1000" if p["kind"] == "new" else "3000") + "&_nkw=" + urllib.parse.quote(p["q"]))
+        c = p["comp"]
+        lines = [f"**${p['price']:,.0f}** on Marketplace",
+                 f"📊 {c['count']} {label} eBay sales of *{p['q']}* (30 days): median **${p['value']:,.0f}**, "
+                 f"most between ${c['p25']:,.0f} and ${c['p75']:,.0f}",
+                 f"💰 Est. profit: **~${p['profit']:,.0f}** after 13% eBay fees and ~${p['ship']} shipping",
                  f"📍 {where}"]
         if first(r, "condition"):
             lines.append(f"Condition listed: {r['condition']}")

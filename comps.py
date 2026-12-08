@@ -15,6 +15,15 @@ def _price(v):
     return float(m.group(0).replace(",", "")) if m else None
 
 
+def real_sale(r):
+    """Only sales whose price is what the buyer actually paid. eBay shows the ASKING price on
+    accepted Best Offers (real price is lower and hidden), and a price range on multi-variant
+    listings; both overstate value, so they are left out."""
+    if r.get("isBestOfferAccepted") or r.get("listingType") == "best_offer_accepted":
+        return False
+    return not r.get("soldPriceMax")
+
+
 def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, filters=None):
     """Return {term: {"median", "p25", "p75", "count"}} for each term (cached).
     filters: optional {term: {"must": [...], "not": [...]}} applied to eBay titles, so e.g.
@@ -24,7 +33,7 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
     now = datetime.now(timezone.utc)
     def key(t):
         k = t if condition == "any" else f"{t}|{condition}"
-        return k + "|f2" if t in filters else k
+        return k + "|f3" if t in filters else k
 
     def has(low, words):
         return any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in words)
@@ -32,7 +41,8 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
     def keep(t, title):
         low = (title or "").lower()
         f = filters.get(t) or {}
-        if JUNK.search(low) or not all(w in low for w in f.get("must", [])) or has(low, f.get("not", [])):
+        if JUNK.search(low) or not all(any(a in low for a in w.split("|")) for w in f.get("must", [])) \
+                or has(low, f.get("not", [])):
             return False
         return not (has(low, f.get("acc", [])) and not has(low, f.get("allow", [])))
     stale = [t for t in terms if key(t) not in cache or
@@ -48,13 +58,13 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4, 
         for t in stale:
             prices = sorted(p for p in (_price(r.get("soldPrice")) for r in rows
                                         if (r.get("keyword") or r.get("input")) == t
-                                        and keep(t, r.get("title"))) if p)
+                                        and real_sale(r) and keep(t, r.get("title"))) if p)
             if len(prices) >= 6:  # drop the cheapest and priciest 10%: mislabeled and bundle outliers
                 cut = len(prices) // 10
                 prices = prices[cut:len(prices) - cut] if cut else prices
             if prices:
                 n = len(prices)
                 cache[key(t)] = {"median": prices[n // 2], "p25": prices[n // 4], "p75": prices[(3 * n) // 4],
-                            "count": n, "at": now.isoformat()}
+                            "low": prices[0], "high": prices[-1], "count": n, "at": now.isoformat()}
         save_json(CACHE, cache)
     return {t: cache[key(t)] for t in terms if key(t) in cache}
