@@ -327,7 +327,8 @@ async function botPost(env, channelId, body) {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
     body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }),
   });
-  return { ok: r.ok, status: r.status, err: r.ok ? undefined : (await r.text()).slice(0, 200) };
+  if (!r.ok) return { ok: false, status: r.status, err: (await r.text()).slice(0, 200) };
+  return { ok: true, status: r.status, message: await r.json().catch(() => null) };
 }
 
 function buildRecap(log) {
@@ -367,7 +368,7 @@ async function loadSubs(env) {
   return (await env.SUBS.get("subs", "json")) || {};
 }
 
-const eph = (content) => json({ type: 4, data: { content, flags: 64 } });
+const eph = (content, extra = {}) => json({ type: 4, data: { content, flags: 64, ...extra } });
 
 async function isAllowed(interaction, env) {
   const m = interaction.member;
@@ -490,6 +491,94 @@ async function notify(request, env) {
   return json({ sent });
 }
 
+// ---------- Local flips: per-member area + filters (buttons on a pinned panel) ----------
+// KV "lf:users" = { userId: { zip, place, lat, lon, miles, cats: [...], minProfit, paused } }
+const LF_CATS = [
+  { value: "gpu", label: "Graphics cards", description: "RTX 4090, 4080, 3080" },
+  { value: "console", label: "Consoles", description: "PS5, Switch OLED" },
+  { value: "handheld", label: "Handhelds", description: "Steam Deck OLED" },
+];
+const LF_CHANNEL = "1579698597325180928";
+
+async function lfUsers(env) { return (await env.SUBS.get("lf:users", "json")) || {}; }
+async function lfSave(env, users) { await env.SUBS.put("lf:users", JSON.stringify(users)); }
+function lfSummary(u) {
+  if (!u || !u.zip) return "You haven't set your area yet. Tap **📍 Set my area** first.";
+  const cats = (u.cats && u.cats.length ? u.cats : LF_CATS.map((c) => c.value))
+    .map((v) => LF_CATS.find((c) => c.value === v)?.label || v).join(", ");
+  return [`📍 **${u.place || u.zip}** (${u.zip}) · within **${u.miles} mi**`,
+    `🎯 ${cats}`, `💰 Only flips with at least **$${u.minProfit}** profit after eBay fees`,
+    u.paused ? "⏸ Pings are **paused**" : "🔔 Pings are **on**: you get @mentioned in this channel when a match drops near you"].join("\n");
+}
+function lfPanel() {
+  return {
+    embeds: [{
+      title: "📍 Local flips near YOU",
+      description: [
+        "Every flip here is a Facebook Marketplace listing priced well under what the same item (same condition) actually sold for on eBay in the last 30 days.",
+        "", "**Set it up once and the bot @pings you only for flips near you that you care about:**",
+        "1️⃣ **📍 Set my area**: your ZIP, how far you'll drive, and your minimum profit",
+        "2️⃣ **🎯 What I flip**: pick categories (leave empty for everything)",
+        "", "Your settings are private: only you can see them. Everyone still sees every post, but you're only pinged for yours.",
+      ].join("\n"),
+      color: 0x1877f2,
+    }],
+    components: [{ type: 1, components: [
+      { type: 2, style: 1, custom_id: "lf:area", label: "Set my area", emoji: { name: "📍" } },
+      { type: 2, style: 2, custom_id: "lf:cats", label: "What I flip", emoji: { name: "🎯" } },
+      { type: 2, style: 2, custom_id: "lf:me", label: "My settings", emoji: { name: "📋" } },
+      { type: 2, style: 2, custom_id: "lf:pause", label: "Pause / resume", emoji: { name: "⏸️" } },
+    ] }],
+  };
+}
+async function handleLocalFlips(interaction, env) {
+  const uid = interaction.member?.user?.id || interaction.user?.id;
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Local flip pings are a **Premium** perk. Grab Premium in #get-started.");
+  const id = interaction.data.custom_id;
+  const users = await lfUsers(env);
+  const me = users[uid] || { miles: 25, minProfit: 50, cats: [] };
+  if (interaction.type === 3 && id === "lf:area") {
+    const field = (custom_id, label, value, placeholder, max) => ({ type: 1, components: [{
+      type: 4, custom_id, label, style: 1, required: true, max_length: max, placeholder, value: value ? String(value) : undefined }] });
+    return json({ type: 9, data: { custom_id: "lf:area-save", title: "Your local flip area", components: [
+      field("zip", "ZIP code", me.zip, "07722", 5),
+      field("miles", "How far will you drive? (miles, 5-100)", me.miles, "25", 3),
+      field("profit", "Minimum profit after fees ($)", me.minProfit, "50", 5),
+    ] } });
+  }
+  if (interaction.type === 5 && id === "lf:area-save") {
+    const v = Object.fromEntries(interaction.data.components.map((r) => [r.components[0].custom_id, String(r.components[0].value || "").trim()]));
+    if (!/^\d{5}$/.test(v.zip)) return eph("That ZIP doesn't look right. Use 5 digits, like 07722.");
+    const miles = Math.max(5, Math.min(100, parseInt(v.miles, 10) || 25));
+    const minProfit = Math.max(0, Math.min(5000, parseInt(String(v.profit).replace(/[^\d]/g, ""), 10) || 0));
+    const g = await fetch(`https://api.zippopotam.us/us/${v.zip}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const p = g?.places?.[0];
+    if (!p) return eph(`I couldn't find ZIP **${v.zip}**. Double-check it and try again.`);
+    users[uid] = { ...me, zip: v.zip, place: `${p["place name"]}, ${p["state abbreviation"]}`,
+      lat: Number(p.latitude), lon: Number(p.longitude), miles, minProfit, at: Date.now() };
+    await lfSave(env, users);
+    return eph(`✅ Saved!\n${lfSummary(users[uid])}\n\nNext: tap **🎯 What I flip** to narrow it down (optional). The scanner covers your area starting with its next run (8:30 AM and 6:30 PM).`);
+  }
+  if (interaction.type === 3 && id === "lf:cats") {
+    return eph("Pick what you want pings for (pick none of them to get everything):", { components: [{ type: 1, components: [{
+      type: 3, custom_id: "lf:cats-save", placeholder: "Choose categories", min_values: 0, max_values: LF_CATS.length,
+      options: LF_CATS.map((c) => ({ ...c, default: (me.cats || []).includes(c.value) })) }] }] });
+  }
+  if (interaction.type === 3 && id === "lf:cats-save") {
+    users[uid] = { ...me, cats: interaction.data.values || [] };
+    await lfSave(env, users);
+    return json({ type: 7, data: { content: `✅ Updated.\n${lfSummary(users[uid])}`, components: [] } });
+  }
+  if (interaction.type === 3 && id === "lf:pause") {
+    if (!users[uid]) return eph(lfSummary(null));
+    users[uid] = { ...me, paused: !me.paused };
+    await lfSave(env, users);
+    return eph(users[uid].paused ? "⏸ Paused. You won't be pinged until you tap it again." : "🔔 Resumed. You'll be pinged for flips near you.");
+  }
+  if (interaction.type === 3 && id === "lf:me") return eph(lfSummary(users[uid]));
+  return eph("Unknown button.");
+}
+
 // ---- Reliable scheduling ----
 // GitHub's own cron often skips or delays runs, so a Cloudflare cron trigger (every 15 min)
 // starts the GitHub workflows instead. Needs the GH_TOKEN secret (fine-grained token,
@@ -556,7 +645,29 @@ export default {
       if (!body) return new Response("forbidden", { status: 403 });
       if (!/^\d{15,22}$/.test(String(body.channel || ""))) return json({ ok: false, err: "bad channel" }, 400);
       if (body.feed && body.items) await logRecap(env, body.feed, body.items).catch(() => {});
-      return json(await botPost(env, body.channel, { content: body.content || undefined, embeds: (body.embeds || []).slice(0, 10) }));
+      const pings = (body.ping || []).filter((id) => /^\d{15,22}$/.test(String(id))).slice(0, 50);
+      const res = await botPost(env, body.channel, {
+        content: [body.content, pings.map((id) => `<@${id}>`).join(" ")].filter(Boolean).join("\n") || undefined,
+        embeds: (body.embeds || []).slice(0, 10),
+        components: body.components || undefined,
+        allowed_mentions: { users: pings },
+      });
+      return json({ ok: res.ok, status: res.status, err: res.err });
+    }
+    if (request.method === "POST" && url.pathname === "/lf-users") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      return json({ users: await lfUsers(env) });
+    }
+    if (request.method === "POST" && url.pathname === "/lf-panel") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      const res = await botPost(env, LF_CHANNEL, lfPanel());
+      if (res.ok && body.pin !== false) {
+        const m = res.message;
+        if (m?.id) await fetch(`https://discord.com/api/v10/channels/${LF_CHANNEL}/pins/${m.id}`, { method: "PUT", headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+      }
+      return json({ ok: res.ok, err: res.err });
     }
     if (request.method === "POST" && url.pathname === "/notify") {
       return notify(request, env);
@@ -569,6 +680,9 @@ export default {
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("bad signature", { status: 401 });
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
+    if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("lf:")) {
+      return handleLocalFlips(interaction, env);
+    }
     if (interaction.type === 2 && interaction.data.name === "alerts") {
       return handleAlerts(interaction, env);
     }

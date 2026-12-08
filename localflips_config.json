@@ -1,11 +1,11 @@
 {
-  "_help": "Local Facebook Marketplace listings priced under eBay sold value. latitude/longitude = search center (Colts Neck, NJ). min_ratio/max_ratio = price as a share of the eBay median (0.25-0.65 means 35-75% under). comp = the eBay search used for the sold price. must = words the title has to contain. not = words that skip a listing (accessories, full PCs, other models).",
+  "_help": "Facebook Marketplace listings priced under eBay sold value for the same condition. latitude/longitude = the home hub (Colts Neck, NJ); members' ZIPs add up to max_hubs search hubs in total. min_ratio/max_ratio = price as a share of the eBay value. min_profit = smallest profit after eBay fees worth posting. comp = the eBay search for sold prices. must = words the title needs; not = words that skip it. cat = gpu/console/handheld (what members pick).",
   "channel_id": "1579698597325180928",
   "home_label": "Colts Neck",
   "latitude": 40.2876,
   "longitude": -74.1743,
   "radius_km": 50,
-  "max_results": 25,
+  "max_results": 20,
   "min_ratio": 0.25,
   "max_ratio": 0.65,
   "max_posts": 8,
@@ -53,7 +53,8 @@
         "cable",
         "adapter",
         "box"
-      ]
+      ],
+      "cat": "gpu"
     },
     {
       "query": "rtx 4080",
@@ -81,7 +82,8 @@
         "box",
         "ti",
         "super"
-      ]
+      ],
+      "cat": "gpu"
     },
     {
       "query": "rtx 3080",
@@ -108,7 +110,8 @@
         "adapter",
         "box",
         "ti"
-      ]
+      ],
+      "cat": "gpu"
     },
     {
       "query": "ps5 console",
@@ -159,7 +162,8 @@
         "mouse",
         "pro",
         "digital"
-      ]
+      ],
+      "cat": "console"
     },
     {
       "query": "nintendo switch oled",
@@ -210,7 +214,8 @@
         "mouse",
         "switch 2",
         "lite"
-      ]
+      ],
+      "cat": "console"
     },
     {
       "query": "steam deck oled",
@@ -263,7 +268,11 @@
         "lcd",
         "64gb",
         "256gb"
-      ]
+      ],
+      "cat": "handheld"
     }
-  ]
+  ],
+  "min_profit": 40,
+  "max_hubs": 3,
+  "hub_join_km": 35
 }

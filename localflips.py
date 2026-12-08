@@ -1,116 +1,215 @@
 #!/usr/bin/env python3
 """
-#local-flips: new Facebook Marketplace listings near Aurix's home ZIP that are
-priced well under what the same item sells for on eBay (sold listings, last 30
-days). Posts into #local-flips as the Aurix bot.
+#local-flips: new Facebook Marketplace listings priced well under what the same
+item, in the same condition, sold for on eBay in the last 30 days.
+
+How it is personalised:
+- Members tap "Set my area" on the pinned panel in #local-flips (ZIP, miles,
+  minimum profit) and "What I flip" (categories). The Aurix bot keeps that.
+- Each run turns members' locations into a few search "hubs" (Colts Neck is
+  always one), so the scanner looks where members actually are.
+- Every flip is posted once in #local-flips and @pings only the members it is
+  within driving range of, in a category they picked, above their profit bar.
 
 Apify: blackfalcondata/facebook-marketplace-scraper (incremental: only NEW
-listings are returned and billed) + comps.py for eBay sold medians.
-Settings: localflips_config.json.  Usage: python3 localflips.py [--dry-run]
+listings are returned and billed) + comps.py for eBay sold prices.
+Settings: localflips_config.json.  Usage: python3 localflips.py [--dry-run] [--panel]
 """
 import argparse
+import json
+import math
 import re
 import time
+import urllib.parse
+import urllib.request
 
-from apify_util import bot_post, first, load_json, money, notify, run_actor, save_json
+from apify_util import first, load_json, money, notify, run_actor, save_json, worker_call
 from comps import ebay_comps
 
 FB = "blackfalcondata/facebook-marketplace-scraper"
+GEO = "localflips_geo.json"
+SEALED = re.compile(r"\b(sealed|brand new|bnib|nib|new in box|unopened|never opened)\b", re.I)
+
+
+def km(a_lat, a_lon, b_lat, b_lon):
+    p = math.pi / 180
+    h = (math.sin((b_lat - a_lat) * p / 2) ** 2 +
+         math.cos(a_lat * p) * math.cos(b_lat * p) * math.sin((b_lon - a_lon) * p / 2) ** 2)
+    return 12742 * math.asin(math.sqrt(h))
+
+
+def is_new(r, title):
+    cond = str(first(r, "condition", default="")).strip().lower()
+    if "like new" in cond or "like new" in title.lower() or "used" in cond:
+        return False
+    return cond == "new" or bool(SEALED.search(title))
+
+
+def geocode(city, state, cache):
+    """City + state -> (lat, lon) via the free zippopotam.us lookup, cached."""
+    if not city or not state:
+        return None
+    k = f"{city}|{state}".lower()
+    if k in cache:
+        return cache[k]
+    url = f"https://api.zippopotam.us/us/{urllib.parse.quote(str(state).lower())}/{urllib.parse.quote(str(city).lower())}"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            places = json.loads(r.read().decode()).get("places") or []
+        pts = [(float(p["latitude"]), float(p["longitude"])) for p in places]
+        cache[k] = [sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)] if pts else None
+    except Exception:
+        cache[k] = None
+    return cache[k]
+
+
+def make_hubs(cfg, users):
+    """Home hub plus up to max_hubs-1 more, centred on where members actually are."""
+    hubs = [{"name": cfg["home_label"], "lat": cfg["latitude"], "lon": cfg["longitude"]}]
+    join_km = cfg.get("hub_join_km", 35)
+    active = [u for u in users.values() if u.get("lat") and not u.get("paused")]
+    # biggest clusters first so the cap keeps the areas with the most members
+    active.sort(key=lambda u: -sum(1 for v in active if km(u["lat"], u["lon"], v["lat"], v["lon"]) <= join_km))
+    for u in active:
+        if any(km(u["lat"], u["lon"], h["lat"], h["lon"]) <= join_km for h in hubs):
+            continue
+        if len(hubs) >= cfg.get("max_hubs", 3):
+            break
+        hubs.append({"name": u.get("place") or u.get("zip"), "lat": u["lat"], "lon": u["lon"]})
+    return hubs
+
+
+def who_to_ping(users, cat, point, profit):
+    out = []
+    for uid, u in users.items():
+        if u.get("paused") or not u.get("lat") or not point:
+            continue
+        if u.get("cats") and cat not in u["cats"]:
+            continue
+        if profit < float(u.get("minProfit") or 0):
+            continue
+        if km(u["lat"], u["lon"], point[0], point[1]) * 0.621 <= float(u.get("miles") or 25):
+            out.append(uid)
+    return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--panel", action="store_true", help="post + pin the settings panel in #local-flips")
     args = ap.parse_args()
+    if args.panel:
+        print(worker_call("/lf-panel", {"pin": True}))
+        return
     cfg = load_json("localflips_config.json", {})
     state = load_json("localflips_state.json", {"posted": {}})
+    geo = load_json(GEO, {})
+    users = (worker_call("/lf-users", {}) or {}).get("users") or {}
+    hubs = make_hubs(cfg, users)
+    print(f"[info] {len(users)} members set up · searching around: " + " | ".join(h["name"] for h in hubs))
+
     searches = cfg["searches"]
-    # compare like with like: used listings against used eBay sales, sealed ones against new sales
     terms = [s["comp"] for s in searches]
+    # like with like: used listings vs used eBay sales, sealed/new vs new sales
     comps = {"used": ebay_comps(terms, condition="used"), "new": ebay_comps(terms, condition="new")}
-    sealed = re.compile(r"\b(sealed|brand new|bnib|nib|new in box|unopened|never opened)\b", re.I)
-    def is_new(r, title):
-        cond = str(first(r, "condition", default="")).strip().lower()
-        if "like new" in cond or "like new" in title.lower() or "used" in cond:
-            return False
-        return cond == "new" or bool(sealed.search(title))
     bad = re.compile("|".join(re.escape(w) for w in cfg["exclude"]), re.I)
-    posts = []
+    min_profit = cfg.get("min_profit", 40)
+    posts, seen_now = [], set()
     for s in searches:
-        # lower quartile of real sales: conservative, so bundles and Pro models do not inflate the value
         vals = {}
         for k in ("used", "new"):
-            comp = comps[k].get(s["comp"])
-            if comp and comp.get("median") and (comp.get("count") or 0) >= 5:
-                vals[k] = float(comp.get("p25") or comp["median"])
+            c = comps[k].get(s["comp"])
+            # lower quartile of real sales: conservative, so bundles and premium models don't inflate value
+            if c and c.get("median") and (c.get("count") or 0) >= 5:
+                vals[k] = float(c.get("p25") or c["median"])
         if not vals:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
             continue
         lo, hi = min(vals.values()), max(vals.values())
-        try:
-            rows = run_actor(FB, {
-                "query": s["query"], "latitude": cfg["latitude"], "longitude": cfg["longitude"],
-                "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
-                "minPrice": int(lo * cfg["min_ratio"]), "maxPrice": int(hi * cfg["max_ratio"]),
-                "daysSinceListed": 2, "incrementalMode": True, "stateKey": "aurix-" + re.sub(r"\W+", "-", s["query"]),
-                "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
-        except Exception as e:
-            print(f"[warn] FB {s['query']}: {e}")
-            continue
-        n = 0
-        for r in rows:
-            lid = str(first(r, "listingId", "url", default=""))
-            title = str(first(r, "title", default=""))
-            price = money(first(r, "priceValue", "priceText"))
-            if not lid or lid in state["posted"] or not price or bad.search(title):
+        for hub in hubs:
+            try:
+                rows = run_actor(FB, {
+                    "query": s["query"], "latitude": hub["lat"], "longitude": hub["lon"],
+                    "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
+                    "minPrice": int(lo * cfg["min_ratio"]), "maxPrice": int(hi * cfg["max_ratio"]),
+                    "daysSinceListed": 2, "incrementalMode": True,
+                    "stateKey": "aurix-" + re.sub(r"\W+", "-", f"{s['query']}-{hub['lat']:.1f}-{hub['lon']:.1f}"),
+                    "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
+            except Exception as e:
+                print(f"[warn] FB {s['query']} @ {hub['name']}: {e}")
                 continue
-            low = title.lower()
-            if not all(w in low for w in s.get("must", [])):
-                continue
-            if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in s.get("not", [])):
-                continue
-            kind = "new" if is_new(r, title) else "used"
-            if kind not in vals:
-                continue
-            med = vals[kind]
-            ratio = price / med
-            if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]):
-                continue
-            n += 1
-            posts.append((ratio, s, r, lid, title, price, med, kind))
-        print(f"[info] {s['query']}: {len(rows)} new listings, {n} under eBay value "
-              f"(used ~${vals.get('used', 0):,.0f}, new ~${vals.get('new', 0):,.0f})")
-        time.sleep(1)
-    posts.sort(key=lambda p: p[0])
+            n = 0
+            for r in rows:
+                lid = str(first(r, "listingId", "url", default=""))
+                title = str(first(r, "title", default=""))
+                price = money(first(r, "priceValue", "priceText"))
+                if not lid or lid in state["posted"] or lid in seen_now or not price or bad.search(title):
+                    continue
+                low = title.lower()
+                if not all(w in low for w in s.get("must", [])):
+                    continue
+                if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in s.get("not", [])):
+                    continue
+                kind = "new" if is_new(r, title) else "used"
+                if kind not in vals:
+                    continue
+                value = vals[kind]
+                ratio = price / value
+                profit = value * 0.87 - price
+                if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]) or profit < min_profit:
+                    continue
+                seen_now.add(lid)
+                n += 1
+                posts.append({"ratio": ratio, "s": s, "r": r, "lid": lid, "title": title, "price": price,
+                              "value": value, "kind": kind, "profit": profit, "hub": hub})
+            print(f"[info] {s['query']} @ {hub['name']}: {len(rows)} new, {n} flips "
+                  f"(used ~${vals.get('used', 0):,.0f}, new ~${vals.get('new', 0):,.0f})")
+            time.sleep(1)
+
+    posts.sort(key=lambda p: p["ratio"])
     sent = 0
-    for ratio, s, r, lid, title, price, med, kind in posts[:cfg["max_posts"]]:
-        profit = med * 0.87 - price
-        where = ", ".join(str(x) for x in (first(r, "city"), first(r, "state")) if x) or first(r, "locationText", default="")
-        dist = first(r, "distanceKm")
-        lines = [f"**${price:,.0f}** on Marketplace · {'sealed/new' if kind == 'new' else 'used'} ones sell for about **${med:,.0f}** on eBay",
-                 f"Potential profit after eBay fees: **~${profit:,.0f}** ({(1 - ratio) * 100:.0f}% under eBay value)",
-                 f"📍 {where}" + (f" · {float(dist) * 0.621:.0f} mi from {cfg['home_label']}" if dist else "")]
+    for p in posts[:cfg["max_posts"]]:
+        r, s, title = p["r"], p["s"], p["title"]
+        city, st = first(r, "city"), first(r, "state")
+        where = ", ".join(str(x) for x in (city, st) if x) or first(r, "locationText", default="")
+        point = geocode(city, st, geo)
+        if not point and first(r, "distanceKm") is not None:
+            point = [p["hub"]["lat"], p["hub"]["lon"]]  # rough: near the hub it was found from
+        pings = who_to_ping(users, s.get("cat", ""), point, p["profit"])
+        label = "sealed/new" if p["kind"] == "new" else "used"
+        comp_url = ("https://www.ebay.com/sch/i.html?LH_Sold=1&LH_Complete=1&LH_ItemCondition="
+                    + ("1000" if p["kind"] == "new" else "3000") + "&_nkw=" + urllib.parse.quote(s["comp"]))
+        lines = [f"**${p['price']:,.0f}** on Marketplace · {label} ones sold for **${p['value']:,.0f}+** on eBay (30 days)",
+                 f"💰 Est. profit after eBay fees: **~${p['profit']:,.0f}** ({(1 - p['ratio']) * 100:.0f}% under)",
+                 f"📍 {where}"]
         if first(r, "condition"):
-            lines.append(f"Condition: {r['condition']}")
-        embed = {"title": f"📍 {title}"[:256], "url": first(r, "url"), "description": "\n".join(lines),
-                 "color": 0x1877F2,
-                 "footer": {"text": f"Local flip · {s['query']} · meet in public, test before you pay, check it's not stolen"}}
+            lines.append(f"Condition listed: {r['condition']}")
+        embed = {"title": title[:256], "url": first(r, "url"), "description": "\n".join(lines), "color": 0x1877F2,
+                 "footer": {"text": "Local flip · check it in person, test it, and make sure it isn't stolen"}}
         if first(r, "imageUrl"):
             embed["thumbnail"] = {"url": r["imageUrl"]}
-        item = {"title": title, "url": first(r, "url"), "price": price,
-                "pct": round((1 - ratio) * 100), "text": f"{title} {s['query']} {where}", "image": first(r, "imageUrl")}
+        buttons = [{"type": 2, "style": 5, "label": "Open listing", "url": first(r, "url")},
+                   {"type": 2, "style": 5, "label": f"eBay {label} sales", "url": comp_url}]
+        item = {"title": title, "url": first(r, "url"), "price": p["price"], "pct": round((1 - p["ratio"]) * 100),
+                "text": f"{title} {s['query']} {where}", "image": first(r, "imageUrl")}
         if args.dry_run:
-            print("  WOULD POST:", f"${price:,.0f} vs ${med:,.0f}", title[:70])
+            print("  WOULD POST:", f"${p['price']:,.0f} vs {label} ${p['value']:,.0f}", title[:60], "| ping", len(pings))
             continue
-        if bot_post(cfg["channel_id"], embed, "local-flips", item):
-            state["posted"][lid] = int(time.time())
+        res = worker_call("/post", {"channel": cfg["channel_id"], "embeds": [embed],
+                                    "components": [{"type": 1, "components": [b for b in buttons if b["url"]]}],
+                                    "ping": pings, "feed": "local-flips", "items": [item]})
+        if res and res.get("ok"):
+            state["posted"][p["lid"]] = int(time.time())
             sent += 1
             notify("local-flips", [item])
+        else:
+            print(f"[warn] post failed: {res}")
         time.sleep(1)
     cut = time.time() - 30 * 86400
     state["posted"] = {k: v for k, v in state["posted"].items() if v > cut}
     if not args.dry_run:
         save_json("localflips_state.json", state)
+        save_json(GEO, geo)
     print(f"[info] posted {sent}")
 
 
