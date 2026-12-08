@@ -51,7 +51,10 @@ def main():
             price = money(first(r, "priceValue", "priceText"))
             if not lid or lid in state["posted"] or not price or bad.search(title):
                 continue
-            if not all(w in title.lower() for w in s.get("must", [])):
+            low = title.lower()
+            if not all(w in low for w in s.get("must", [])):
+                continue
+            if any(re.search(r"\b" + re.escape(w) + r"\b", low) for w in s.get("not", [])):
                 continue
             ratio = price / med
             if not (cfg["min_ratio"] <= ratio <= cfg["max_ratio"]):
