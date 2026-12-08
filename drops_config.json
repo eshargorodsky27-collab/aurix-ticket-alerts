@@ -17,6 +17,11 @@
     "stockx": {
       "enabled": true,
       "pages": 1
+    },
+    "ebay_hype": {
+      "enabled": true,
+      "max_lookups": 6,
+      "listings_per_shoe": 10
     }
   },
   "amazon": {

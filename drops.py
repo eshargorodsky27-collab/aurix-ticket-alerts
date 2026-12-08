@@ -119,7 +119,16 @@ def sneaker_embed(r, today=False, hype=None):
         names = [w.get("name") if isinstance(w, dict) else str(w) for w in wtb[:5]]
         lines.append("Where: " + ", ".join(n for n in names if n))
     hot = False
-    if hype and (hype.get("ask") or hype.get("bid")):
+    if hype and hype.get("ebay"):
+        retail = money(first(r, "retailPrice")) or hype.get("retail")
+        med = hype["ebay"]
+        line = f"📈 eBay resale (last 30 days): ~**${med:,.0f}** from {hype.get('count') or '?'} sales"
+        if retail:
+            prem = (med / retail - 1) * 100
+            line += f" (**{prem:+.0f}%** vs ${retail:,.0f} retail)"
+            hot = med >= retail * 1.3 and (hype.get("count") or 0) >= 3
+        lines.append(line)
+    elif hype and (hype.get("ask") or hype.get("bid")):
         retail = money(first(r, "retailPrice")) or hype.get("retail")
         ask, bid = hype.get("ask"), hype.get("bid")
         line = "📈 StockX pre-release:" + (f" ask ${ask:,.0f}" if ask else "") + (f" · bid ${bid:,.0f}" if bid else "")
@@ -152,6 +161,18 @@ def run_sneakers(cfg, state, dry):
     print(f"[info] sneakers: {len(rows)} releases")
     hype = stockx_hype(cfg.get("stockx", {})) if cfg.get("stockx", {}).get("enabled", True) and rows else []
     print(f"[info] StockX: {len(hype)} upcoming, {sum(1 for h in hype if h['ask'] or h['bid'])} with market data")
+    ebay = {}
+    ecfg = cfg.get("ebay_hype", {})
+    if ecfg.get("enabled", True) and rows:
+        # eBay sales of the exact shoe (style code) for the drops we're about to post
+        todo = [r for r in rows if str(first(r, "sku", default="")).strip()
+                and str(first(r, "sku", "productID", "url", "name")) not in state.get("sneakers_seen", {})][:ecfg.get("max_lookups", 6)]
+        terms = {str(first(r, "sku")).strip(): r for r in todo}
+        if terms:
+            from comps import ebay_comps
+            got = ebay_comps(list(terms), days=30, max_results=ecfg.get("listings_per_shoe", 10), max_age_days=2)
+            ebay = {k: {"ebay": v["median"], "count": v.get("count")} for k, v in got.items() if v.get("median")}
+        print(f"[info] eBay hype: {len(ebay)} of {len(terms)} drops have resale sales")
     seen = state.setdefault("sneakers_seen", {})
     reminded = state.setdefault("sneakers_today", {})
     today = date.today().isoformat()
@@ -173,7 +194,8 @@ def run_sneakers(cfg, state, dry):
             print("  WOULD POST:", "TODAY" if is_today else rel, first(r, "name", default="?")[:60],
                   f"| StockX ask {h['ask']} bid {h['bid']}" if h else "")
         else:
-            post_webhook(hook, sneaker_embed(r, is_today, match_hype(r, hype)), "Aurix Sneakers")
+            hh = ebay.get(str(first(r, "sku", default="")).strip()) or match_hype(r, hype)
+            post_webhook(hook, sneaker_embed(r, is_today, hh), "Aurix Sneakers")
             sent.append((r, is_today))
             time.sleep(1)
     notify("sneakers", [{"title": ("🚨 DROPS TODAY: " if t else "👟 ") + str(first(r, "name", default="Release")),
