@@ -7,6 +7,7 @@ from apify_util import load_json, run_actor, save_json
 
 ACTOR = "caffein.dev/ebay-sold-listings"
 CACHE = "comps_cache.json"
+JUNK = re.compile(r"for parts|parts only|not working|broken|as[- ]is|\bpcb\b|\bboard only|box only|empty box|\bcase only|backplate|\bfan(s)? only|cooler only|no chip|replacement|bracket|heatsink|cable|\bdonor\b", re.I)
 
 
 def _price(v):
@@ -30,7 +31,8 @@ def ebay_comps(terms, days=30, max_results=20, condition="any", max_age_days=4):
             rows = []
         for t in stale:
             prices = sorted(p for p in (_price(r.get("soldPrice")) for r in rows
-                                        if (r.get("keyword") or r.get("input")) == t) if p)
+                                        if (r.get("keyword") or r.get("input")) == t
+                                        and not JUNK.search(r.get("title") or "")) if p)
             if prices:
                 n = len(prices)
                 cache[t] = {"median": prices[n // 2], "p25": prices[n // 4], "p75": prices[(3 * n) // 4],

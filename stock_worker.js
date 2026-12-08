@@ -269,7 +269,7 @@ async function finishPrice(url, request, env) {
   const rows = d.ok ? await d.json() : [];
   const num = (v) => { const m = String(v ?? "").match(/\d[\d,]*(?:\.\d+)?/); return m ? Number(m[0].replace(/,/g, "")) : NaN; };
   const sold = rows.map((r) => ({ ...r, soldPrice: num(r.soldPrice), soldDate: r.endedAt || r.endedDate }))
-    .filter((r) => r.soldPrice > 0)
+    .filter((r) => r.soldPrice > 0 && !/for parts|parts only|not working|broken|as[- ]is|\bpcb\b|board only|box only|empty box|case only|backplate|fans? only|cooler only|no chip|replacement|bracket|heatsink|cable|\bdonor\b/i.test(r.title || ""))
     .sort((a, b) => String(b.soldDate || "").localeCompare(String(a.soldDate || "")));
   const stats = {};
   if (!sold.length) {
