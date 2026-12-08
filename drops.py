@@ -16,6 +16,7 @@ Usage:
   python3 drops.py [sneakers|amazon|all] [--dry-run]
 """
 import argparse
+import re
 import os
 import sys
 import time
@@ -24,7 +25,81 @@ from datetime import date, datetime, timedelta, timezone
 from apify_util import first, load_json, money, notify, post_webhook, run_actor, save_json
 
 
-def sneaker_embed(r, today=False):
+STOP = {"the", "and", "mens", "womens", "men's", "women's", "gs", "ps", "td", "retro", "low", "high", "og", "sp"}
+
+
+def _num(v):
+    if isinstance(v, dict):
+        v = v.get("amount", v.get("value"))
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _find(o, pat, depth=0):
+    """First numeric value under a key matching pat (StockX nests market data)."""
+    if depth > 6:
+        return None
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if pat.search(k) and _num(v) is not None:
+                return _num(v)
+        for v in o.values():
+            x = _find(v, pat, depth + 1)
+            if x is not None:
+                return x
+    elif isinstance(o, list):
+        for v in o:
+            x = _find(v, pat, depth + 1)
+            if x is not None:
+                return x
+    return None
+
+
+def _tokens(s):
+    return {t for t in re.findall(r"[a-z0-9]+", str(s).lower()) if t not in STOP and len(t) > 1}
+
+
+def stockx_hype(cfg):
+    """Upcoming sneakers on StockX with pre-release lowest ask / highest bid."""
+    try:
+        rows = run_actor("xtracto/stockx-release-calendar-scraper",
+                         {"categories": ["sneakers"], "maxPagesPerCategory": cfg.get("pages", 1)}, timeout=240)
+    except Exception as e:
+        print(f"[warn] StockX calendar: {e}")
+        return []
+    if rows:
+        print("STOCKX RAW:", str(rows[0])[:700])
+    out = []
+    for r in rows:
+        node = r.get("node") or {}
+        traits = {str(t.get("name", "")).lower(): t.get("value") for t in node.get("traits", []) if isinstance(t, dict)}
+        out.append({
+            "title": node.get("title", ""), "tokens": _tokens(f"{node.get('title', '')} {r.get('urlKey', '')}"),
+            "url": r.get("url"), "retail": money(traits.get("retail price")),
+            "ask": _find(node, re.compile(r"lowest.?ask", re.I)), "bid": _find(node, re.compile(r"highest.?bid", re.I)),
+            "text": str(r).lower(),
+        })
+    return out
+
+
+def match_hype(r, hype):
+    sku = str(first(r, "sku", default="")).lower()
+    toks = _tokens(f"{first(r, 'name', default='')} {first(r, 'colorway', default='')}")
+    best, score = None, 0.0
+    for h in hype:
+        if sku and len(sku) > 5 and sku in h["text"]:
+            return h
+        if not toks or not h["tokens"]:
+            continue
+        j = len(toks & h["tokens"]) / len(toks | h["tokens"])
+        if j > score:
+            best, score = h, j
+    return best if score >= 0.5 else None
+
+
+def sneaker_embed(r, today=False, hype=None):
     lines = []
     when = first(r, "releaseDateISO", "releaseDate")
     if when:
@@ -43,11 +118,24 @@ def sneaker_embed(r, today=False):
     if isinstance(wtb, list) and wtb:
         names = [w.get("name") if isinstance(w, dict) else str(w) for w in wtb[:5]]
         lines.append("Where: " + ", ".join(n for n in names if n))
+    hot = False
+    if hype and (hype.get("ask") or hype.get("bid")):
+        retail = money(first(r, "retailPrice")) or hype.get("retail")
+        ask, bid = hype.get("ask"), hype.get("bid")
+        line = "📈 StockX pre-release:" + (f" ask ${ask:,.0f}" if ask else "") + (f" · bid ${bid:,.0f}" if bid else "")
+        if retail and (bid or ask):
+            ref = bid or ask
+            prem = (ref / retail - 1) * 100
+            line += f" (**{prem:+.0f}%** vs retail)"
+            hot = (bid and bid >= retail * 1.25) or (ask and ask >= retail * 1.5)
+        lines.append(line + (f" · [StockX]({hype['url']})" if hype.get("url") else ""))
     head = "🚨 DROPS TODAY" if today else "👟 Upcoming drop"
+    if hot:
+        head = "🔥 RESELL · " + head
     e = {
         "title": f"{head} · {first(r, 'name', default='Sneaker release')}"[:256],
         "description": "\n".join(lines),
-        "color": 0xEC4899 if not today else 0xEF4444,
+        "color": 0xF97316 if hot else (0xEC4899 if not today else 0xEF4444),
         "footer": {"text": f"{first(r, 'brand', default='')} · release info via {first(r, 'source', default='SoleRetriever')}"},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -62,6 +150,8 @@ def run_sneakers(cfg, state, dry):
     hook = os.environ.get("SNEAKERS_WEBHOOK_URL")
     rows = run_actor("sheshinmcfly/sneaker-release-scraper", cfg["input"])
     print(f"[info] sneakers: {len(rows)} releases")
+    hype = stockx_hype(cfg.get("stockx", {})) if cfg.get("stockx", {}).get("enabled", True) and rows else []
+    print(f"[info] StockX: {len(hype)} upcoming, {sum(1 for h in hype if h['ask'] or h['bid'])} with market data")
     seen = state.setdefault("sneakers_seen", {})
     reminded = state.setdefault("sneakers_today", {})
     today = date.today().isoformat()
@@ -79,9 +169,11 @@ def run_sneakers(cfg, state, dry):
             continue
         seen.setdefault(key, today)
         if dry or not hook:
-            print("  WOULD POST:", "TODAY" if is_today else rel, first(r, "name", default="?")[:70])
+            h = match_hype(r, hype)
+            print("  WOULD POST:", "TODAY" if is_today else rel, first(r, "name", default="?")[:60],
+                  f"| StockX ask {h['ask']} bid {h['bid']}" if h else "")
         else:
-            post_webhook(hook, sneaker_embed(r, is_today), "Aurix Sneakers")
+            post_webhook(hook, sneaker_embed(r, is_today, match_hype(r, hype)), "Aurix Sneakers")
             sent.append((r, is_today))
             time.sleep(1)
     notify("sneakers", [{"title": ("🚨 DROPS TODAY: " if t else "👟 ") + str(first(r, "name", default="Release")),

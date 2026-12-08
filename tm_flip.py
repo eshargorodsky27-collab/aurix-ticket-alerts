@@ -2,9 +2,9 @@
 """
 Aurix ticket flip finder (no Ticketmaster API key needed).
 
-1. Vivid Seats (Apify: jamhimself/vividseats-events-scraper) gives each upcoming
-   event's resale market: lowest / median price, tickets listed, and its
-   presale + on-sale dates.
+1. SeatGeek (Apify: abotapi/seatgeek-events-scraper) gives each upcoming
+   event's resale market: lowest / median price and tickets listed.
+   (Vivid Seats blocked its scraper, so SeatGeek replaced it.)
 2. For the hottest events, Ticketmaster (Apify: lentic_clockss/ticketmaster-scraper)
    gives the lowest price on Ticketmaster's primary sale, used as face value.
 3. Flip potential = what a ticket resells for after ~15% seller fees, minus face.
@@ -22,8 +22,9 @@ from datetime import datetime, timedelta, timezone
 from apify_util import first, load_json, money, post_webhook, run_actor, save_json
 
 DEFAULT_CFG = {
-    "vivid_pages": ["https://www.vividseats.com/concerts", "https://www.vividseats.com/sports"],
-    "vivid_max_per_page": 25,
+    "seatgeek_searches": [{"query": "concert", "taxonomy": "concert"}, {"query": "nba", "taxonomy": "sports"}],
+    "seatgeek_max_per_search": 15,
+    "days_ahead": 120,
     "check_face_top": 8,
     "seller_fee": 0.15,
     "min_median": 80,
@@ -45,6 +46,40 @@ def parse_dt(v):
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+
+
+def seatgeek_events(cfg, raw):
+    """Fetch popular upcoming SeatGeek events and reshape them to the fields used below."""
+    today = datetime.now(timezone.utc).date()
+    out = []
+    for srch in cfg["seatgeek_searches"]:
+        inp = {"mode": "search", "searchType": "events", "query": srch["query"], "sort": "score.desc",
+               "dateFrom": today.isoformat(), "dateTo": (today + timedelta(days=cfg["days_ahead"])).isoformat(),
+               "maxItems": cfg["seatgeek_max_per_search"]}
+        if srch.get("taxonomy"):
+            inp["taxonomy"] = srch["taxonomy"]
+        if srch.get("city"):
+            inp["city"] = srch["city"]
+        try:
+            rows = run_actor("abotapi/seatgeek-events-scraper", inp, timeout=240)
+        except Exception as e:
+            print(f"[warn] SeatGeek '{srch['query']}': {e}")
+            continue
+        if raw and rows:
+            print("SEATGEEK RAW:", str({k: v for k, v in rows[0].items() if k != "raw"})[:900])
+        for r in rows:
+            if r.get("kind") not in (None, "event") and not r.get("eventId"):
+                continue
+            perf = r.get("performerNames") or ([r["headliner"]] if isinstance(r.get("headliner"), str) else None)
+            out.append({
+                "eventId": r.get("eventId") or r.get("recordId"), "url": r.get("url"),
+                "name": r.get("title") or r.get("shortTitle"), "performers": perf,
+                "utcDate": r.get("startDateTimeUtc"), "localDate": r.get("startDateTimeLocal"),
+                "medianPrice": r.get("medianPrice") or r.get("averagePrice"), "minPrice": r.get("lowestPrice"),
+                "ticketCount": r.get("ticketCount") or r.get("listingCount"),
+                "venueName": r.get("venueName"), "venueCity": r.get("venueCity"), "venueState": r.get("venueState"),
+            })
+    return out
 
 
 def face_value(ev, raw):
@@ -97,7 +132,7 @@ def build_embed(ev, face, tm_url, cfg, now):
             lines.append(f"⏰ {label}: <t:{int(d.timestamp())}:F> (<t:{int(d.timestamp())}:R>)")
     hot = margin_pct is not None and margin_pct >= cfg["hot_margin_pct"]
     tag = "🔥 HOT FLIP" if hot else ("💰 FLIP WATCH" if margin_pct and margin_pct > 15 else "📊 RESALE CHECK")
-    links = f"[Resale on Vivid Seats]({ev.get('url')})" + (f" · [Ticketmaster]({tm_url})" if tm_url else "")
+    links = f"[Resale on SeatGeek]({ev.get('url')})" + (f" · [Ticketmaster]({tm_url})" if tm_url else "")
     lines.append(links)
     return {
         "title": f"{tag} · {ev.get('name', 'Event')}"[:256],
@@ -120,16 +155,8 @@ def main():
         return
     now = datetime.now(timezone.utc)
 
-    events = []
-    try:
-        events = run_actor("jamhimself/vividseats-events-scraper", {
-            "startUrls": [{"url": u} for u in cfg["vivid_pages"]],
-            "maxResults": cfg["vivid_max_per_page"] * len(cfg["vivid_pages"])}, timeout=280)
-    except Exception as e:
-        print(f"[warn] Vivid Seats: {e}")
-    if args.raw and events:
-        print("VIVID RAW:", str(events[0])[:1200])
-    print(f"[info] {len(events)} Vivid Seats events")
+    events = list({str(e["eventId"] or e["url"]): e for e in seatgeek_events(cfg, args.raw)}.values())
+    print(f"[info] {len(events)} SeatGeek events")
 
     cands = []
     for ev in events:

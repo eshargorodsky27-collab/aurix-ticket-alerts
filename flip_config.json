@@ -1,13 +1,27 @@
 {
-  "_help": "vivid_pages: Vivid Seats pages to scan for hot resale events. check_face_top: how many of the priciest events get a Ticketmaster face-value check. hot_margin_pct: margin after seller fees that counts as HOT.",
-  "vivid_pages": [
-    "https://www.vividseats.com/concerts",
-    "https://www.vividseats.com/sports"
-  ],
-  "vivid_max_per_page": 10,
+  "_help": "seatgeek_searches: SeatGeek searches for popular upcoming events (query + optional taxonomy/city). check_face_top: how many of the priciest events get a Ticketmaster face-value check. hot_margin_pct: margin after seller fees that counts as HOT.",
   "check_face_top": 5,
   "seller_fee": 0.15,
   "min_median": 80,
   "hot_margin_pct": 60,
-  "max_posts": 6
+  "max_posts": 6,
+  "seatgeek_searches": [
+    {
+      "query": "concert",
+      "taxonomy": "concert"
+    },
+    {
+      "query": "nba",
+      "taxonomy": "sports"
+    },
+    {
+      "query": "nfl",
+      "taxonomy": "sports"
+    },
+    {
+      "query": "comedy"
+    }
+  ],
+  "seatgeek_max_per_search": 15,
+  "days_ahead": 120
 }

@@ -1,5 +1,5 @@
 {
-  "_help": "Paid Apify feeds. sneakers costs about $0.002 per release returned, amazon about $0.004 per deal. maxResults / limit cap the cost of each run.",
+  "_help": "Paid Apify feeds. sneakers costs about $0.002 per release returned, amazon about $0.004 per deal. maxResults / limit cap the cost of each run. sneakers.stockx adds StockX pre-release ask/bid to each drop (~$0.003 per StockX row, 1 page per run).",
   "sneakers": {
     "enabled": true,
     "max_posts": 8,
@@ -13,6 +13,10 @@
       "maxDaysAhead": 10,
       "maxResults": 25,
       "includeImages": true
+    },
+    "stockx": {
+      "enabled": true,
+      "pages": 1
     }
   },
   "amazon": {

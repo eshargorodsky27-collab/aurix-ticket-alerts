@@ -92,7 +92,38 @@ def money(v):
         return None
 
 
-NOTIFY_URL = os.environ.get("NOTIFY_URL", "https://aurix-stock.ethan-b55.workers.dev/notify")
+WORKER_URL = os.environ.get("WORKER_URL", "https://aurix-stock.ethan-b55.workers.dev")
+NOTIFY_URL = WORKER_URL + "/notify"
+
+
+def _key():
+    token = os.environ.get("APIFY_TOKEN") or ""
+    return hashlib.sha256(("aurix:" + token).encode()).hexdigest()[:24]
+
+
+def worker_call(path, body, timeout=60):
+    """Signed POST to the Aurix bot (Cloudflare Worker). Returns parsed JSON or None."""
+    if not os.environ.get("APIFY_TOKEN"):
+        return None
+    req = urllib.request.Request(
+        WORKER_URL + path, data=json.dumps(body).encode(), method="POST",
+        headers={"Content-Type": "application/json", "User-Agent": UA, "X-Aurix-Key": _key()})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode() or "{}")
+    except Exception as e:
+        print(f"[warn] worker {path}: {e}")
+        return None
+
+
+def bot_post(channel_id, embed, feed=None, item=None):
+    """Post an embed into a channel as the Aurix bot (no webhook secret needed)."""
+    res = worker_call("/post", {"channel": str(channel_id), "embeds": [embed],
+                                "feed": feed, "items": [item] if item else None})
+    ok = bool(res and res.get("ok"))
+    if not ok:
+        print(f"[warn] bot post failed: {res}")
+    return ok
 
 
 def notify(feed, items):

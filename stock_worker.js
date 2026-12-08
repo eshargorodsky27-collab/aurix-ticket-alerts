@@ -17,6 +17,10 @@
 // under $150, ...). The deal feeds POST every new deal to /notify and the Worker
 // DMs each member only the deals that match their alerts.
 //
+// /price <item> looks up 30 days of eBay sold prices (Apify alextyt/ebay-sold-listings-scraper).
+// POST /recap (signed) posts the weekly best-deals recap to #wins; POST /post (signed) lets the
+// GitHub feeds post into a channel as the bot (used by #local-flips).
+//
 // After saving, open https://<worker>.workers.dev/setup once to register the commands.
 
 const STORES = {
@@ -69,7 +73,21 @@ const AIRPORTS = {
   STL: ["st. louis", "st louis", "stl"], MSY: ["new orleans", "msy"], HNL: ["honolulu", "hnl"], SAT: ["san antonio"],
 };
 
-const COMMANDS = [ALERT_CMD, {
+const PRICE_CMD = {
+  name: "price",
+  description: "What an item really sells for on eBay (last 30 days of sold listings)",
+  dm_permission: false,
+  options: [
+    { type: 3, name: "item", description: "e.g. rtx 4080, pokemon 151 booster box, jordan 4 bred", required: true, max_length: 80 },
+    { type: 3, name: "condition", description: "New, used or any (default any)", required: false,
+      choices: [{ name: "Any", value: "any" }, { name: "New", value: "new" }, { name: "Used", value: "used" }] },
+  ],
+};
+const PRICE_ACTOR = "alextyt~ebay-sold-listings-scraper";
+const PRICE_PER_DAY = 8;          // lookups per member per day (each costs ~$0.06)
+const RECAP_CHANNEL = "1579181490657300510"; // #wins
+
+const COMMANDS = [ALERT_CMD, PRICE_CMD, {
   name: "stock",
   description: "Check which stores near a ZIP have a product on the shelf",
   options: [
@@ -200,6 +218,141 @@ async function finishLookup(url, request, env) {
   return new Response("ok");
 }
 
+// ---------- /price ----------
+
+async function startPrice(interaction, env, origin) {
+  const opts = Object.fromEntries((interaction.data.options || []).map((o) => [o.name, o.value]));
+  const q = String(opts.item || "").trim().slice(0, 80);
+  const cond = ["new", "used"].includes(opts.condition) ? opts.condition : "any";
+  const user = interaction.member?.user || interaction.user;
+  if (!(await isAllowed(interaction, env)))
+    return editReply(env, interaction.token, { content: "🔒 `/price` is for **Premium** members. Grab Premium in #join-premium." });
+  if (env.SUBS) {
+    const day = new Date().toISOString().slice(0, 10);
+    const key = `rl:${user.id}:${day}`;
+    const used = Number((await env.SUBS.get(key)) || 0);
+    if (used >= PRICE_PER_DAY) return editReply(env, interaction.token, { content: `You've used your ${PRICE_PER_DAY} price checks for today. Try again tomorrow.` });
+    await env.SUBS.put(key, String(used + 1), { expirationTtl: 172800 });
+  }
+  const cb = new URL(origin + "/price-done");
+  cb.searchParams.set("t", interaction.token);
+  cb.searchParams.set("q", q);
+  cb.searchParams.set("c", cond);
+  cb.searchParams.set("k", await callbackKey(env));
+  const hooks = btoa(JSON.stringify([{
+    eventTypes: ["ACTOR.RUN.SUCCEEDED", "ACTOR.RUN.FAILED", "ACTOR.RUN.TIMED_OUT", "ACTOR.RUN.ABORTED"],
+    requestUrl: cb.toString(),
+  }]));
+  const input = { keywords: [q], marketplace: "ebay.com", condition: cond, maxResults: 25, daysBack: 30, withAnalytics: true };
+  const r = await fetch(`https://api.apify.com/v2/acts/${PRICE_ACTOR}/runs?timeout=150&webhooks=${encodeURIComponent(hooks)}`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env.APIFY_TOKEN}` },
+    body: JSON.stringify(input),
+  });
+  if (!r.ok) return editReply(env, interaction.token, { content: `Couldn't start the price check right now (${r.status}). Try again in a minute.` });
+  await editReply(env, interaction.token, { content: `💵 Checking what **${q}** actually sold for on eBay (last 30 days)… about 20–40 seconds.` });
+}
+
+const usd = (n) => n == null || isNaN(n) ? "?" : `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: Number(n) < 100 ? 2 : 0 })}`;
+
+async function finishPrice(url, request, env) {
+  const p = url.searchParams;
+  if (p.get("k") !== (await callbackKey(env))) return new Response("forbidden", { status: 403 });
+  const token = p.get("t"), q = p.get("q"), cond = p.get("c") || "any";
+  const run = ((await request.json().catch(() => ({}))).resource) || {};
+  if (run.status !== "SUCCEEDED" || !run.defaultDatasetId) {
+    await editReply(env, token, { content: `The price check for **${q}** didn't finish (${run.status || "error"}). Try again in a minute.` });
+    return new Response("ok");
+  }
+  const d = await fetch(`https://api.apify.com/v2/datasets/${run.defaultDatasetId}/items?clean=1&limit=100`, {
+    headers: { Authorization: `Bearer ${env.APIFY_TOKEN}` },
+  });
+  const rows = d.ok ? await d.json() : [];
+  const stats = rows.find((r) => r._type === "price_distribution_summary") || {};
+  const sold = rows.filter((r) => r._type !== "price_distribution_summary" && r.soldPrice != null)
+    .sort((a, b) => String(b.soldDate || "").localeCompare(String(a.soldDate || "")));
+  if (!sold.length) {
+    await editReply(env, token, { content: `No eBay sales found for **${q}** in the last 30 days. Try fewer or different words.` });
+    return new Response("ok");
+  }
+  const prices = sold.map((r) => Number(r.soldPrice)).sort((a, b) => a - b);
+  const med = stats.median ?? prices[Math.floor(prices.length / 2)];
+  const p25 = stats.p25 ?? prices[Math.floor(prices.length * 0.25)];
+  const p75 = stats.p75 ?? prices[Math.floor(prices.length * 0.75)];
+  const lines = [
+    `**Typical sale: ${usd(med)}**  (most sell between ${usd(p25)} and ${usd(p75)})`,
+    `Sales found: ${stats.count ?? sold.length}${stats.soldPerDay ? ` · about ${Number(stats.soldPerDay).toFixed(1)} sell per day` : ""}${stats.confidenceGrade ? ` · confidence ${stats.confidenceGrade}` : ""}`,
+    `After ~13% eBay fees you'd net about **${usd(med * 0.87)}** at the typical price.`,
+    "", "**Recent sales**",
+    ...sold.slice(0, 5).map((r) => `• [${usd(r.soldPrice)}](${r.url}) · ${String(r.title || "").slice(0, 60)}${r.soldDateText ? ` · ${r.soldDateText}` : ""}`),
+  ];
+  await editReply(env, token, {
+    content: "",
+    embeds: [{
+      title: `💵 ${q} — eBay sold prices${cond !== "any" ? ` (${cond})` : ""}`.slice(0, 250),
+      url: `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1`,
+      description: lines.join("\n").slice(0, 4000),
+      color: 0x22c55e,
+      thumbnail: sold[0].imageUrl ? { url: sold[0].imageUrl } : undefined,
+      footer: { text: "Last 30 days of completed eBay sales · prices exclude shipping · not a guarantee" },
+    }],
+  });
+  return new Response("ok");
+}
+
+// ---------- weekly recap + channel posts from the deal feeds ----------
+
+async function logRecap(env, feed, items) {
+  if (!env.SUBS || !items.length) return;
+  const cut = Date.now() - 8 * 864e5;
+  const log = ((await env.SUBS.get("recap", "json")) || []).filter((r) => r.x > cut);
+  for (const it of items.slice(0, 40)) {
+    log.push({ f: feed, t: String(it.title || "").slice(0, 90), u: it.url || "", p: it.price ?? null, c: it.pct ?? null, x: Date.now() });
+  }
+  await env.SUBS.put("recap", JSON.stringify(log.slice(-600)));
+}
+
+const FEED_ICON = { flights: "✈️", amazon: "📦", gpu: "🖥️", pokemon: "🎴", sneakers: "👟", restocks: "🔔",
+  clearance: "🏷️", "price-errors": "🚨", "local-flips": "📍" };
+
+async function botPost(env, channelId, body) {
+  const r = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    body: JSON.stringify({ allowed_mentions: { parse: [] }, ...body }),
+  });
+  return { ok: r.ok, status: r.status, err: r.ok ? undefined : (await r.text()).slice(0, 200) };
+}
+
+function buildRecap(log) {
+  const week = log.filter((r) => r.x > Date.now() - 7 * 864e5);
+  if (!week.length) return null;
+  const link = (r) => (r.u ? `[${r.t.slice(0, 70)}](${r.u})` : r.t.slice(0, 70));
+  const counts = {};
+  for (const r of week) counts[r.f] = (counts[r.f] || 0) + 1;
+  const byPct = week.filter((r) => r.c > 0 && r.c < 100).sort((a, b) => b.c - a.c).slice(0, 5);
+  const saved = week.filter((r) => r.c > 0 && r.c < 100 && r.p > 0)
+    .map((r) => ({ ...r, s: (r.p * r.c) / (100 - r.c) })).sort((a, b) => b.s - a.s).slice(0, 3);
+  const flights = week.filter((r) => r.f === "flights" && r.p > 0).sort((a, b) => a.p - b.p).slice(0, 3);
+  const restocks = week.filter((r) => ["restocks", "pokemon", "gpu"].includes(r.f) && /back|stock|available/i.test(r.t)).slice(-3);
+  const fields = [{ name: "📊 Deals posted this week", value: Object.entries(counts).sort((a, b) => b[1] - a[1])
+    .map(([f, n]) => `${FEED_ICON[f] || "•"} ${f}: **${n}**`).join("\n"), inline: false }];
+  if (byPct.length) fields.push({ name: "🔥 Biggest discounts", value: byPct.map((r) => `**${Math.round(r.c)}% off** ${r.p ? usd(r.p) + " · " : ""}${link(r)}`).join("\n").slice(0, 1024) });
+  if (saved.length) fields.push({ name: "💰 Most money saved", value: saved.map((r) => `save **${usd(r.s)}** · ${link(r)}`).join("\n").slice(0, 1024) });
+  if (flights.length) fields.push({ name: "✈️ Cheapest flights", value: flights.map((r) => `**${usd(r.p)}** · ${link(r)}`).join("\n").slice(0, 1024) });
+  if (restocks.length) fields.push({ name: "🔔 Restocks caught", value: restocks.map(link).join("\n").slice(0, 1024) });
+  const from = new Date(Date.now() - 6 * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const to = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return {
+    content: "🏆 **Aurix weekly recap** — here's what members could have grabbed this week.",
+    embeds: [{ title: `Best of the week · ${from} – ${to}`, color: 0xfacc15, fields,
+      footer: { text: `${week.length} deals posted · get only the ones you want with /alerts` } }],
+  };
+}
+
+async function signedJson(request, env) {
+  if (request.headers.get("X-Aurix-Key") !== (await callbackKey(env))) return null;
+  return request.json().catch(() => ({}));
+}
+
 // ---------- /alerts ----------
 
 async function loadSubs(env) {
@@ -304,6 +457,7 @@ async function notify(request, env) {
   if (request.headers.get("X-Aurix-Key") !== (await callbackKey(env))) return new Response("forbidden", { status: 403 });
   if (!env.SUBS) return json({ sent: 0, note: "no SUBS binding" });
   const { feed, items = [] } = await request.json();
+  await logRecap(env, feed, items).catch(() => {});
   const subs = await loadSubs(env);
   let sent = 0;
   for (const [uid, u] of Object.entries(subs)) {
@@ -337,7 +491,25 @@ export default {
         headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
         body: JSON.stringify(COMMANDS),
       });
-      return new Response(r.ok ? "/stock and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+      return new Response(r.ok ? "/stock, /price and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+    }
+    if (request.method === "POST" && url.pathname === "/price-done") {
+      return finishPrice(url, request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/recap") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      const msg = buildRecap((env.SUBS && (await env.SUBS.get("recap", "json"))) || []);
+      if (!msg) return json({ posted: false, note: "no deals logged this week" });
+      if (body.dry) return json({ posted: false, preview: msg });
+      return json(await botPost(env, body.channel || RECAP_CHANNEL, msg));
+    }
+    if (request.method === "POST" && url.pathname === "/post") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      if (!/^\d{15,22}$/.test(String(body.channel || ""))) return json({ ok: false, err: "bad channel" }, 400);
+      if (body.feed && body.items) await logRecap(env, body.feed, body.items).catch(() => {});
+      return json(await botPost(env, body.channel, { content: body.content || undefined, embeds: (body.embeds || []).slice(0, 10) }));
     }
     if (request.method === "POST" && url.pathname === "/notify") {
       return notify(request, env);
@@ -352,6 +524,10 @@ export default {
     if (interaction.type === 1) return json({ type: 1 }); // PING
     if (interaction.type === 2 && interaction.data.name === "alerts") {
       return handleAlerts(interaction, env);
+    }
+    if (interaction.type === 2 && interaction.data.name === "price") {
+      ctx.waitUntil(startPrice(interaction, env, url.origin));
+      return json({ type: 5 });
     }
     if (interaction.type === 2 && interaction.data.name === "stock") {
       ctx.waitUntil(startLookup(interaction, env, url.origin));

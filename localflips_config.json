@@ -1,0 +1,75 @@
+{
+  "_help": "Local Facebook Marketplace listings priced under eBay sold value. latitude/longitude = search center (Colts Neck, NJ). min_ratio/max_ratio = price as a share of the eBay median (0.25-0.65 means 35-75% under). comp = the eBay search used for the sold price. must = words the title has to contain.",
+  "channel_id": "1579698597325180928",
+  "home_label": "Colts Neck",
+  "latitude": 40.2876,
+  "longitude": -74.1743,
+  "radius_km": 50,
+  "max_results": 25,
+  "min_ratio": 0.25,
+  "max_ratio": 0.65,
+  "max_posts": 8,
+  "exclude": [
+    "broken",
+    "for parts",
+    "parts only",
+    "not working",
+    "box only",
+    "empty box",
+    "wtb",
+    "iso ",
+    "looking for",
+    "trade only",
+    "read description",
+    "cracked",
+    "locked",
+    "icloud",
+    "case only",
+    "controller only",
+    "damaged"
+  ],
+  "searches": [
+    {
+      "query": "rtx 4090",
+      "comp": "rtx 4090 graphics card",
+      "must": [
+        "4090"
+      ]
+    },
+    {
+      "query": "rtx 4080",
+      "comp": "rtx 4080 graphics card",
+      "must": [
+        "4080"
+      ]
+    },
+    {
+      "query": "rtx 3080",
+      "comp": "rtx 3080 graphics card",
+      "must": [
+        "3080"
+      ]
+    },
+    {
+      "query": "ps5",
+      "comp": "playstation 5 console",
+      "must": [
+        "ps5"
+      ]
+    },
+    {
+      "query": "nintendo switch oled",
+      "comp": "nintendo switch oled console",
+      "must": [
+        "oled"
+      ]
+    },
+    {
+      "query": "steam deck",
+      "comp": "steam deck oled",
+      "must": [
+        "steam deck"
+      ]
+    }
+  ]
+}
