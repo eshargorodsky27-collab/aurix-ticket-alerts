@@ -17,6 +17,7 @@ Settings: localflips_config.json.  Usage: python3 localflips.py [--dry-run] [--p
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from areas import build_areas
 import json
 import math
 import re
@@ -207,8 +208,13 @@ def main():
     state = load_json("localflips_state.json", {"posted": {}})
     geo = load_json(GEO, {})
     users = (worker_call("/lf-users", {}) or {}).get("users") or {}
-    hubs = make_hubs(cfg, users)
-    print(f"[info] {len(users)} members set up · searching around: " + " | ".join(h["name"] for h in hubs))
+    if users:
+        hubs = build_areas(users, cfg.get("max_area_mi", 60), cfg.get("join_mi", 30))
+    else:  # nobody set up yet: just the home area, every category
+        hubs = [{"name": cfg["home_label"], "lat": cfg["latitude"], "lon": cfg["longitude"],
+                 "radius_km": cfg["radius_km"], "cats": None, "members": []}]
+    print(f"[info] {len(users)} members set up · {len(hubs)} search areas: "
+          + " | ".join(f"{h['name']} ({h['radius_km']} km, {len(h['members'])} members)" for h in hubs))
 
     searches = cfg["searches"]
     terms = [s["comp"] for s in searches]
@@ -240,26 +246,54 @@ def main():
         else:
             print(f"[skip] {s['query']}: not enough eBay sales to compare")
 
-    def fb(job):
-        s, hub = job
+    def wanted(hub):
+        return [s for s in active if (hub.get("cats") is None or s.get("cat") in hub["cats"])
+                and (s.get("require_key") or s["query"] in vals_by)]
+
+    def window(s):
         vals = vals_by.get(s["query"], {})
         lo = min(vals.values()) * cfg["min_ratio"] if vals else s.get("floor", 0) * 0.25
         hi = max(vals.values()) * cfg["max_ratio"] if vals else s.get("max_price", 5000)
+        return lo, hi
+
+    def fb(hub):
+        """One Apify run per area covering every search its members want (the run fee is per run,
+        so batching ~15 searches into one run is ~15x cheaper). Rows are matched back to their search."""
+        ss = wanted(hub)
+        if not ss:
+            return hub, ss, []
+        lo = min(window(s)[0] for s in ss)
+        hi = max(window(s)[1] for s in ss)
         try:
-            return job, run_actor(FB, {
-                "query": s["query"], "latitude": hub["lat"], "longitude": hub["lon"],
-                "radiusKm": cfg["radius_km"], "sortBy": "newest", "maxResults": cfg["max_results"],
+            rows = run_actor(FB, {
+                "query": [s["query"] for s in ss], "latitude": hub["lat"], "longitude": hub["lon"],
+                "radiusKm": hub.get("radius_km", cfg["radius_km"]), "sortBy": "newest", "maxResults": cfg["max_results"],
                 "minPrice": int(lo), "maxPrice": int(hi), "daysSinceListed": 2, "incrementalMode": True,
-                "stateKey": "aurix-" + re.sub(r"\W+", "-", f"{s['query']}-{hub['lat']:.1f}-{hub['lon']:.1f}"),
+                "stateKey": "aurix-area-" + re.sub(r"\W+", "-", f"{hub['lat']:.2f}-{hub['lon']:.2f}"),
                 "includeDetails": False, "excludeKeywords": cfg["exclude"]}, timeout=280)
         except Exception as e:
-            print(f"[warn] FB {s['query']} @ {hub['name']}: {e}")
-            return job, []
+            print(f"[warn] FB @ {hub['name']}: {e}")
+            rows = []
+        return hub, ss, rows
 
-    jobs = [(s, h) for s in active if s.get("require_key") or s["query"] in vals_by for h in hubs]
+    def which_search(ss, low):
+        for s in ss:
+            if title_ok(s, low) and matched_keys(s, low)[1] if s.get("require_key") else title_ok(s, low):
+                return s
+        return None
+
     placeholder = {0, 1, 2, 5, 10, 11, 12, 99, 100, 111, 123, 999, 1111, 1234, 9999}
     with ThreadPoolExecutor(max_workers=cfg.get("parallel", 8)) as pool:
-        results = list(pool.map(fb, jobs))
+        batches = list(pool.map(fb, hubs))
+    results = []
+    for hub, ss, rows in batches:
+        per = {}
+        for r in rows:
+            s = which_search(ss, str(first(r, "title", default="")).lower())
+            if s:
+                per.setdefault(s["query"], (s, []))[1].append(r)
+        results += [((s, hub), rs) for s, rs in per.values()]
+        print(f"[info] {hub['name']}: {len(ss)} searches in one run, {len(rows)} new listings")
     for (s, hub), rows in results:
         vals = vals_by.get(s["query"], {})
         n = 0
@@ -270,7 +304,8 @@ def main():
             if not lid or lid in state["posted"] or lid in seen_now or not price or bad.search(title):
                 continue
             low = title.lower()
-            if not title_ok(s, low):
+            lo_s, hi_s = window(s)
+            if not title_ok(s, low) or not (lo_s <= price <= hi_s):
                 continue
             # a real asking price only: no $1 / $123 placeholders, nothing far under what the item could be
             if s.get("strict_price") and (int(price) in placeholder or price < s.get("floor", 0) * 0.4):

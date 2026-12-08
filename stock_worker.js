@@ -1090,6 +1090,25 @@ function dueWorkflows(d) {
   if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET
   return runs;
 }
+
+// ---- own server heartbeat ----
+async function serverStatus(env) {
+  const hb = env.SUBS ? await env.SUBS.get("server:hb", "json") : null;
+  const age = hb ? (Date.now() - hb.at) / 60000 : null;
+  return { alive: age != null && age < 20, age, hb };
+}
+async function serverAlert(env, s, alive) {
+  if (!env.SUBS || !s.hb) return; // never had a server: nothing to report
+  const was = await env.SUBS.get("server:state");
+  const now = alive ? "up" : "down";
+  if (was === now) return;
+  await env.SUBS.put("server:state", now);
+  const msg = alive ? "🟢 **Aurix server is back online.** All feeds are running on it again."
+    : `🔴 **Aurix server hasn't checked in for ${Math.round(s.age)} min.** GitHub Actions has taken over as backup (slower: hourly local flips). Check the server.`;
+  await fetch(`https://discord.com/api/v10/channels/${BOT_LOGS}/messages`, { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    body: JSON.stringify({ content: msg }) }).catch(() => null);
+}
 // Apify budget guard: don't start Apify jobs that would just fail, and warn in #bot-logs
 // once at 80% and once when the monthly limit is hit.
 const APIFY_WORKFLOWS = new Set(["deal-feeds.yml", "drops.yml", "flip.yml", "localflips.yml"]);
@@ -1157,14 +1176,23 @@ async function cleanLocalFlips(env, now) {
 export default {
   async scheduled(event, env, ctx) {
     const when = new Date(event.scheduledTime);
-    ctx.waitUntil(dispatchWorkflows(env, when).then((r) => console.log("dispatched", r.join(" "))));
+    ctx.waitUntil((async () => {
+      // our own server runs everything while it's alive; GitHub Actions is only the backup
+      const s = await serverStatus(env);
+      if (s.alive) { await serverAlert(env, s, true); return console.log("server alive, skipping GitHub dispatch"); }
+      await serverAlert(env, s, false);
+      const r = await dispatchWorkflows(env, when);
+      console.log("dispatched", r.join(" "));
+    })());
     if (when.getUTCMinutes() < 15) ctx.waitUntil(cleanLocalFlips(env, when.getTime()).then((r) => console.log("local flips cleanup", r)));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/schedule") {
       const b = await apifyBudget(env);
-      return json({ github_token_set: !!env.GH_TOKEN, now_utc: new Date().toISOString(), due_now: dueWorkflows(new Date()).map((x) => x[0]),
+      const srv = await serverStatus(env);
+      return json({ server: srv.hb ? { alive: srv.alive, last_seen_min: Math.round(srv.age), localflips_every_min: srv.hb.lf, jobs: srv.hb.jobs } : "not set up",
+        github_token_set: !!env.GH_TOKEN, now_utc: new Date().toISOString(), due_now: srv.alive ? [] : dueWorkflows(new Date()).map((x) => x[0]),
         apify: b ? { used: b.used, max: b.max, pct: Math.round(b.pct * 100), paused_apify_jobs: b.pct >= 0.99 } : "unknown" });
     }
     if (request.method === "GET" && url.pathname === "/setup") {
@@ -1177,6 +1205,12 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/price-done") {
       return finishPrice(url, request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/heartbeat") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      await env.SUBS.put("server:hb", JSON.stringify({ at: Date.now(), jobs: body.jobs || {}, lf: body.localflips_every }));
+      return json({ ok: true });
     }
     if (request.method === "POST" && url.pathname === "/recap") {
       const body = await signedJson(request, env);
