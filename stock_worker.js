@@ -484,9 +484,48 @@ async function notify(request, env) {
   return json({ sent });
 }
 
+// ---- Reliable scheduling ----
+// GitHub's own cron often skips or delays runs, so a Cloudflare cron trigger (every 15 min)
+// starts the GitHub workflows instead. Needs the GH_TOKEN secret (fine-grained token,
+// this repo only, Actions: read and write). Times are UTC.
+const GH_REPO = "eshargorodsky27-collab/aurix-ticket-alerts";
+function dueWorkflows(d) {
+  const m = d.getUTCMinutes(), h = d.getUTCHours(), dow = d.getUTCDay(), day = d.getUTCDate();
+  const q = Math.floor(m / 15) * 15; // tick: 0, 15, 30, 45
+  const runs = [["alerts.yml", {}]];                                    // presales every 15 min
+  if (q === 45) runs.push(["hotdeals.yml", {}]);                        // hourly
+  if (q === 15) runs.push(["travel.yml", {}]);                          // hourly
+  if (q === 15 && (h <= 2 || h >= 13)) runs.push(["deal-feeds.yml", { feed: "restocks" }]); // 8 AM-10 PM ET
+  if (q === 45 && h === 13) runs.push(["deal-feeds.yml", { feed: "clearance" }]);           // daily
+  if (q === 30 && (h === 13 || h === 23)) runs.push(["localflips.yml", {}]);                // twice a day
+  if (q === 30 && h === 14 && day % 2 === 0) runs.push(["drops.yml", { which: "all" }]);    // every other day
+  if (q === 0 && h === 15 && (dow === 1 || dow === 4)) runs.push(["flip.yml", {}]);         // Mon + Thu
+  if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET
+  return runs;
+}
+async function dispatchWorkflows(env, when) {
+  if (!env.GH_TOKEN) return [];
+  const out = [];
+  for (const [wf, inputs] of dueWorkflows(when)) {
+    const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${wf}/dispatches`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "aurix-stock", "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main", inputs }),
+    });
+    out.push(`${wf}:${r.status}`);
+  }
+  return out;
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dispatchWorkflows(env, new Date(event.scheduledTime)).then((r) => console.log("dispatched", r.join(" "))));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/schedule") {
+      return json({ github_token_set: !!env.GH_TOKEN, now_utc: new Date().toISOString(), due_now: dueWorkflows(new Date()).map((x) => x[0]) });
+    }
     if (request.method === "GET" && url.pathname === "/setup") {
       const r = await fetch(`https://discord.com/api/v10/applications/${env.DISCORD_APP_ID}/commands`, {
         method: "PUT",
