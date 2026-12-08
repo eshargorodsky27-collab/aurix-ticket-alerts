@@ -496,9 +496,10 @@ async function notify(request, env) {
 // ---------- Local flips: per-member area + filters (buttons on a pinned panel) ----------
 // KV "lf:users" = { userId: { zip, place, lat, lon, miles, cats: [...], minProfit, paused } }
 const LF_CATS = [
-  { value: "gpu", label: "Graphics cards", description: "RTX 4090, 4080, 3080" },
-  { value: "console", label: "Consoles", description: "PS5, Switch OLED" },
-  { value: "handheld", label: "Handhelds", description: "Steam Deck OLED" },
+  { value: "gpu", label: "Graphics cards", description: "RTX 4090, 4080, 4070, 3080" },
+  { value: "console", label: "Consoles", description: "PS5, Xbox Series X, Switch OLED" },
+  { value: "handheld", label: "Handhelds & VR", description: "Steam Deck OLED, Meta Quest 3" },
+  { value: "apple", label: "Apple", description: "iPhone 15 Pro, MacBook Air M2, Apple Watch Ultra" },
 ];
 const LF_CHANNEL = "1579698597325180928";
 
@@ -614,9 +615,32 @@ async function dispatchWorkflows(env, when) {
   return out;
 }
 
+// Local flips go stale fast: hourly, delete the bot's own #local-flips posts older than 24h
+// (never the pinned settings panel).
+async function cleanLocalFlips(env, now) {
+  const r = await fetch(`https://discord.com/api/v10/channels/${LF_CHANNEL}/messages?limit=100`, {
+    headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+  });
+  if (!r.ok) return `list ${r.status}`;
+  let n = 0;
+  for (const m of await r.json()) {
+    const old = now - Date.parse(m.timestamp) > 24 * 3600e3;
+    const isPanel = m.pinned || JSON.stringify(m.components || []).includes('"lf:');
+    if (m.author?.id !== env.DISCORD_APP_ID || !old || isPanel) continue;
+    const d = await fetch(`https://discord.com/api/v10/channels/${LF_CHANNEL}/messages/${m.id}`, {
+      method: "DELETE", headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    });
+    if (d.ok) n++;
+    await new Promise((res) => setTimeout(res, 400)); // stay under Discord's delete rate limit
+  }
+  return `deleted ${n}`;
+}
+
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(dispatchWorkflows(env, new Date(event.scheduledTime)).then((r) => console.log("dispatched", r.join(" "))));
+    const when = new Date(event.scheduledTime);
+    ctx.waitUntil(dispatchWorkflows(env, when).then((r) => console.log("dispatched", r.join(" "))));
+    if (when.getUTCMinutes() < 15) ctx.waitUntil(cleanLocalFlips(env, when.getTime()).then((r) => console.log("local flips cleanup", r)));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

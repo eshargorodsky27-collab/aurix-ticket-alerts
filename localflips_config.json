@@ -10,23 +10,27 @@
   "max_ratio": 0.65,
   "max_posts": 8,
   "exclude": [
-    "broken",
-    "for parts",
-    "parts only",
-    "not working",
+    "bad esn",
+    "blacklisted",
     "box only",
-    "empty box",
-    "wtb",
-    "iso ",
-    "looking for",
-    "trade only",
-    "read description",
-    "cracked",
-    "locked",
-    "icloud",
+    "broken",
     "case only",
     "controller only",
-    "damaged"
+    "cracked",
+    "damaged",
+    "empty box",
+    "fake",
+    "for parts",
+    "icloud",
+    "iso ",
+    "locked",
+    "looking for",
+    "not working",
+    "parts only",
+    "read description",
+    "replica",
+    "trade only",
+    "wtb"
   ],
   "searches": [
     {
@@ -369,6 +373,320 @@
         "1tb",
         "limited"
       ]
+    },
+    {
+      "query": "rtx 4070",
+      "comp": "rtx 4070 graphics card",
+      "must": [
+        "4070"
+      ],
+      "not": [
+        "pc",
+        "computer",
+        "build",
+        "prebuilt",
+        "laptop",
+        "desktop",
+        "rig",
+        "waterblock",
+        "water block",
+        "backplate",
+        "bracket",
+        "cooler",
+        "cable",
+        "adapter",
+        "mining",
+        "lot",
+        "for rtx",
+        "compatible with"
+      ],
+      "keys": [
+        "super",
+        "ti",
+        "founders"
+      ],
+      "exclusive": [
+        "super",
+        "ti",
+        "founders"
+      ],
+      "cat": "gpu",
+      "floor": 330
+    },
+    {
+      "query": "xbox series x",
+      "comp": "xbox series x console",
+      "must": [
+        "series x"
+      ],
+      "not": [
+        "series s",
+        "controller only",
+        "skin",
+        "skins",
+        "for parts"
+      ],
+      "acc": [
+        "controller",
+        "controllers",
+        "dualsense",
+        "dualshock",
+        "headset",
+        "headphones",
+        "game",
+        "games",
+        "charging",
+        "charger",
+        "stand",
+        "dock",
+        "joy-con",
+        "joycon",
+        "joy con",
+        "grip",
+        "bag",
+        "sd card",
+        "case",
+        "carrying",
+        "cover",
+        "screen protector",
+        "stick",
+        "sticks",
+        "keyboard",
+        "mouse",
+        "camera",
+        "for switch",
+        "for nintendo switch",
+        "for ps5",
+        "for playstation",
+        "for steam deck",
+        "for the steam deck",
+        "compatible with",
+        "nitrodeck",
+        "crkd",
+        "for rtx",
+        "for nvidia"
+      ],
+      "allow": [
+        "console",
+        "1tb",
+        "bundle",
+        "system"
+      ],
+      "keys": [
+        "2tb",
+        "galaxy",
+        "digital"
+      ],
+      "exclusive": [
+        "2tb",
+        "galaxy",
+        "digital"
+      ],
+      "cat": "console",
+      "floor": 250
+    },
+    {
+      "query": "meta quest 3",
+      "comp": "meta quest 3",
+      "must": [
+        "quest 3"
+      ],
+      "not": [
+        "quest 3s",
+        "3s",
+        "quest 2",
+        "quest pro",
+        "for parts",
+        "strap only",
+        "lens"
+      ],
+      "acc": [
+        "controller",
+        "controllers",
+        "dualsense",
+        "dualshock",
+        "headset",
+        "headphones",
+        "game",
+        "games",
+        "charging",
+        "charger",
+        "stand",
+        "dock",
+        "joy-con",
+        "joycon",
+        "joy con",
+        "grip",
+        "bag",
+        "sd card",
+        "case",
+        "carrying",
+        "cover",
+        "screen protector",
+        "stick",
+        "sticks",
+        "keyboard",
+        "mouse",
+        "camera",
+        "for switch",
+        "for nintendo switch",
+        "for ps5",
+        "for playstation",
+        "for steam deck",
+        "for the steam deck",
+        "compatible with",
+        "nitrodeck",
+        "crkd",
+        "for rtx",
+        "for nvidia",
+        "strap",
+        "halo",
+        "battery",
+        "charging dock",
+        "link cable",
+        "lens"
+      ],
+      "allow": [
+        "headset",
+        "vr headset",
+        "512gb",
+        "128gb",
+        "bundle",
+        "system"
+      ],
+      "keys": [
+        "512gb",
+        "128gb"
+      ],
+      "exclusive": [
+        "512gb"
+      ],
+      "cat": "handheld",
+      "floor": 250
+    },
+    {
+      "query": "iphone 15 pro",
+      "comp": "iphone 15 pro",
+      "must": [
+        "15 pro"
+      ],
+      "not": [
+        "for parts",
+        "icloud",
+        "locked",
+        "blacklisted",
+        "bad esn",
+        "cracked",
+        "broken",
+        "skin",
+        "skins",
+        "replica",
+        "fake",
+        "clone",
+        "box only",
+        "case",
+        "screen protector",
+        "charger",
+        "cable",
+        "for iphone"
+      ],
+      "keys": [
+        "max",
+        "128gb",
+        "256gb",
+        "512gb",
+        "1tb",
+        "unlocked"
+      ],
+      "exclusive": [
+        "max",
+        "256gb",
+        "512gb",
+        "1tb",
+        "unlocked"
+      ],
+      "cat": "apple",
+      "floor": 400
+    },
+    {
+      "query": "macbook air m2",
+      "comp": "macbook air m2",
+      "must": [
+        "m2"
+      ],
+      "not": [
+        "for parts",
+        "icloud",
+        "locked",
+        "blacklisted",
+        "bad esn",
+        "cracked",
+        "broken",
+        "skin",
+        "skins",
+        "replica",
+        "fake",
+        "clone",
+        "box only",
+        "case",
+        "sleeve",
+        "charger",
+        "keyboard cover",
+        "for macbook",
+        "pro"
+      ],
+      "keys": [
+        "15",
+        "13",
+        "16gb",
+        "24gb",
+        "512gb",
+        "1tb"
+      ],
+      "exclusive": [
+        "15",
+        "16gb",
+        "24gb",
+        "512gb",
+        "1tb"
+      ],
+      "cat": "apple",
+      "floor": 450
+    },
+    {
+      "query": "apple watch ultra",
+      "comp": "apple watch ultra",
+      "must": [
+        "ultra"
+      ],
+      "not": [
+        "for parts",
+        "icloud",
+        "locked",
+        "blacklisted",
+        "bad esn",
+        "cracked",
+        "broken",
+        "skin",
+        "skins",
+        "replica",
+        "fake",
+        "clone",
+        "box only",
+        "band only",
+        "strap",
+        "case",
+        "for apple watch",
+        "charger"
+      ],
+      "keys": [
+        "2"
+      ],
+      "exclusive": [
+        "2"
+      ],
+      "cat": "apple",
+      "floor": 250
     }
   ],
   "min_profit": 40,
@@ -381,6 +699,7 @@
   "ship_cost": {
     "gpu": 20,
     "console": 25,
-    "handheld": 20
+    "handheld": 20,
+    "apple": 15
   }
 }

@@ -245,7 +245,7 @@ def main():
         if first(r, "condition"):
             lines.append(f"Condition listed: {r['condition']}")
         embed = {"title": title[:256], "url": first(r, "url"), "description": "\n".join(lines), "color": 0x1877F2,
-                 "footer": {"text": "Local flip · check it in person, test it, and make sure it isn't stolen"}}
+                 "footer": {"text": "Local flip · auto-removed after 24h · check it in person, test it, make sure it isn't stolen"}}
         if first(r, "imageUrl"):
             embed["thumbnail"] = {"url": r["imageUrl"]}
         buttons = [{"type": 2, "style": 5, "label": "Open listing", "url": first(r, "url")},
