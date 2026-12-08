@@ -1,0 +1,17 @@
+[Unit]
+Description=Aurix deal bot (all feeds, always on)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=aurix
+WorkingDirectory=/opt/aurix/run
+EnvironmentFile=/opt/aurix/.env
+ExecStart=/usr/bin/python3 /opt/aurix/code/server/runner.py
+Restart=always
+RestartSec=20
+# restart once a day so runner updates are picked up
+RuntimeMaxSec=86400
+
+[Install]
+WantedBy=multi-user.target
