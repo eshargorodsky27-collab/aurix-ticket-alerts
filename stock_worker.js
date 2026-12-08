@@ -10,7 +10,14 @@
 //   DISCORD_BOT_TOKEN    secret     (Discord app -> Bot -> Reset Token)
 //   APIFY_TOKEN          secret     (Apify -> Settings -> API & Integrations)
 //
-// After saving, open https://<worker>.workers.dev/setup once to register /stock.
+//   SUBS                 KV namespace binding (Worker -> Settings -> Bindings -> KV) for /alerts
+//   PREMIUM_ROLE_NAME    optional plain text, default "Premium": who may use /alerts
+//
+// /alerts lets each member pick what they want (flights from EWR, amazon "airpods"
+// under $150, ...). The deal feeds POST every new deal to /notify and the Worker
+// DMs each member only the deals that match their alerts.
+//
+// After saving, open https://<worker>.workers.dev/setup once to register the commands.
 
 const STORES = {
   bestbuy: { name: "Best Buy", actor: "s_actors~best-buy-stock-checker", color: 0x0046be,
@@ -20,7 +27,49 @@ const STORES = {
   gamestop: { name: "GameStop", actor: "s_actors~gamestop-inventory-checker", color: 0x111111, extra: {} },
 };
 
-const COMMANDS = [{
+const FEEDS = {
+  any: "Every feed", flights: "Flights & travel", amazon: "Amazon deals", gpu: "GPU deals",
+  pokemon: "Pokémon TCG", sneakers: "Sneaker drops & deals", restocks: "Restocks",
+  clearance: "Clearance", "price-errors": "Price errors",
+};
+const MAX_ALERTS = 15;
+
+const ALERT_CMD = {
+  name: "alerts",
+  description: "Get DMs for only the deals you care about",
+  dm_permission: false,
+  options: [
+    { type: 1, name: "add", description: "Add an alert, e.g. flights from EWR or amazon airpods", options: [
+      { type: 3, name: "feed", description: "Which feed to watch", required: true,
+        choices: Object.entries(FEEDS).map(([value, name]) => ({ name, value })) },
+      { type: 3, name: "match", description: "Airport/city for flights (EWR, Newark, NYC) or keywords (airpods, rtx 5080). Commas = any of", required: false, max_length: 100 },
+      { type: 10, name: "max_price", description: "Only deals at or under this price ($)", required: false, min_value: 1 },
+      { type: 4, name: "min_discount", description: "Only deals at least this % off", required: false, min_value: 1, max_value: 99 },
+    ] },
+    { type: 1, name: "list", description: "Show your alerts" },
+    { type: 1, name: "remove", description: "Remove one alert", options: [
+      { type: 4, name: "number", description: "Alert number from /alerts list", required: true, min_value: 1 },
+    ] },
+    { type: 1, name: "clear", description: "Remove all your alerts" },
+  ],
+};
+
+// Airport codes -> words that appear in deal titles / origin cities
+const AIRPORTS = {
+  EWR: ["newark", "new york", "nyc", "ewr"], JFK: ["new york", "nyc", "jfk"], LGA: ["new york", "nyc", "laguardia", "lga"],
+  NYC: ["new york", "nyc", "newark", "jfk", "laguardia"], PHL: ["philadelphia", "phl"], BOS: ["boston", "bos"],
+  DCA: ["washington", "dca", "reagan"], IAD: ["washington", "dulles", "iad"], BWI: ["baltimore", "bwi"],
+  ATL: ["atlanta", "atl"], MIA: ["miami", "mia"], FLL: ["fort lauderdale", "fll"], MCO: ["orlando", "mco"],
+  TPA: ["tampa", "tpa"], CLT: ["charlotte", "clt"], ORD: ["chicago", "ord", "o'hare"], MDW: ["chicago", "midway"],
+  DTW: ["detroit", "dtw"], MSP: ["minneapolis", "msp"], DFW: ["dallas", "dfw"], IAH: ["houston", "iah"],
+  AUS: ["austin", "aus"], DEN: ["denver", "den"], PHX: ["phoenix", "phx"], LAS: ["las vegas", "las"],
+  LAX: ["los angeles", "lax"], SFO: ["san francisco", "sfo"], SJC: ["san jose", "sjc"], OAK: ["oakland", "oak"],
+  SAN: ["san diego"], SEA: ["seattle", "sea"], PDX: ["portland", "pdx"], SLC: ["salt lake", "slc"],
+  BNA: ["nashville", "bna"], RDU: ["raleigh", "rdu"], PIT: ["pittsburgh", "pit"], CLE: ["cleveland", "cle"],
+  STL: ["st. louis", "st louis", "stl"], MSY: ["new orleans", "msy"], HNL: ["honolulu", "hnl"], SAT: ["san antonio"],
+};
+
+const COMMANDS = [ALERT_CMD, {
   name: "stock",
   description: "Check which stores near a ZIP have a product on the shelf",
   options: [
@@ -151,6 +200,134 @@ async function finishLookup(url, request, env) {
   return new Response("ok");
 }
 
+// ---------- /alerts ----------
+
+async function loadSubs(env) {
+  return (await env.SUBS.get("subs", "json")) || {};
+}
+
+const eph = (content) => json({ type: 4, data: { content, flags: 64 } });
+
+async function isAllowed(interaction, env) {
+  const m = interaction.member;
+  if (!m) return false;
+  if ((BigInt(m.permissions || "0") & 8n) === 8n) return true; // admins
+  const want = (env.PREMIUM_ROLE_NAME || "Premium").toLowerCase();
+  const r = await fetch(`https://discord.com/api/v10/guilds/${interaction.guild_id}/roles`, {
+    headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+  });
+  if (!r.ok) return true; // don't lock people out if Discord hiccups
+  const ids = (await r.json()).filter((x) => x.name.toLowerCase() === want).map((x) => x.id);
+  return (m.roles || []).some((id) => ids.includes(id));
+}
+
+function describe(a, i) {
+  let t = `**${i + 1}.** ${FEEDS[a.feed] || a.feed}`;
+  if (a.match) t += a.feed === "flights" ? ` from **${a.match}**` : ` matching **${a.match}**`;
+  if (a.max) t += ` · under $${a.max}`;
+  if (a.pct) t += ` · ${a.pct}%+ off`;
+  return t;
+}
+
+async function handleAlerts(interaction, env) {
+  if (!env.SUBS) return eph("Alerts aren't set up yet (the SUBS storage isn't connected). Tell an admin.");
+  const sub = interaction.data.options?.[0];
+  const opts = Object.fromEntries((sub?.options || []).map((o) => [o.name, o.value]));
+  const user = interaction.member?.user || interaction.user;
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Personal alerts are for **Premium** members. Grab Premium in #join-premium.");
+  const subs = await loadSubs(env);
+  const mine = subs[user.id] || { dm: null, alerts: [] };
+
+  if (sub.name === "list") {
+    if (!mine.alerts.length) return eph("You have no alerts yet. Try `/alerts add feed:Flights match:EWR` or `/alerts add feed:Amazon match:airpods max_price:150`.");
+    return eph("🔔 **Your alerts** (you get a DM when a new deal matches):\n" + mine.alerts.map(describe).join("\n") +
+      "\n\nRemove one with `/alerts remove number:<n>`.");
+  }
+  if (sub.name === "clear") {
+    delete subs[user.id];
+    await env.SUBS.put("subs", JSON.stringify(subs));
+    return eph("🗑️ All your alerts are removed.");
+  }
+  if (sub.name === "remove") {
+    const n = Number(opts.number) - 1;
+    if (!mine.alerts[n]) return eph("No alert with that number. See `/alerts list`.");
+    const [gone] = mine.alerts.splice(n, 1);
+    subs[user.id] = mine;
+    await env.SUBS.put("subs", JSON.stringify(subs));
+    return eph("Removed: " + describe(gone, n).replace(/^\*\*\d+\.\*\* /, ""));
+  }
+  if (sub.name === "add") {
+    if (mine.alerts.length >= MAX_ALERTS) return eph(`You already have ${MAX_ALERTS} alerts. Remove one first.`);
+    const a = { feed: opts.feed };
+    if (opts.match) a.match = String(opts.match).trim().slice(0, 100);
+    if (opts.max_price) a.max = Math.round(Number(opts.max_price) * 100) / 100;
+    if (opts.min_discount) a.pct = Number(opts.min_discount);
+    if (a.feed === "any" && !a.match && !a.max && !a.pct)
+      return eph("For **Every feed**, add a `match` keyword (or a price / discount limit) so you don't get flooded.");
+    if (!mine.dm) {
+      const d = await fetch("https://discord.com/api/v10/users/@me/channels", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+        body: JSON.stringify({ recipient_id: user.id }),
+      });
+      if (d.ok) mine.dm = (await d.json()).id;
+    }
+    mine.alerts.push(a);
+    mine.name = user.username;
+    subs[user.id] = mine;
+    await env.SUBS.put("subs", JSON.stringify(subs));
+    return eph("✅ Alert added: " + describe(a, mine.alerts.length - 1).replace(/^\*\*\d+\.\*\* /, "") +
+      "\nYou'll get a **DM** when a new deal matches. Make sure DMs from server members are on (Server name → Privacy Settings).");
+  }
+  return eph("Unknown option.");
+}
+
+function terms(a) {
+  if (!a.match) return [];
+  return a.match.split(",").map((t) => t.trim()).filter(Boolean).map((t) => {
+    const code = t.toUpperCase();
+    if (a.feed === "flights" && AIRPORTS[code]) return { any: AIRPORTS[code] };
+    return { all: t.toLowerCase().split(/\s+/) };
+  });
+}
+
+function matches(a, feed, item) {
+  if (a.feed !== "any" && a.feed !== feed) return false;
+  if (a.max && !(item.price > 0 && item.price <= a.max)) return false;
+  if (a.pct && !(item.pct >= a.pct)) return false;
+  const ts = terms(a);
+  if (!ts.length) return true;
+  const text = (item.text || item.title || "").toLowerCase();
+  return ts.some((t) => t.any ? t.any.some((w) => text.includes(w)) : t.all.every((w) => text.includes(w)));
+}
+
+async function notify(request, env) {
+  if (request.headers.get("X-Aurix-Key") !== (await callbackKey(env))) return new Response("forbidden", { status: 403 });
+  if (!env.SUBS) return json({ sent: 0, note: "no SUBS binding" });
+  const { feed, items = [] } = await request.json();
+  const subs = await loadSubs(env);
+  let sent = 0;
+  for (const [uid, u] of Object.entries(subs)) {
+    if (!u.dm || !u.alerts?.length) continue;
+    const hits = items.filter((it) => u.alerts.some((a) => matches(a, feed, it))).slice(0, 10);
+    if (!hits.length) continue;
+    const embeds = hits.map((it) => ({
+      title: String(it.title).slice(0, 250), url: it.url || undefined,
+      description: [it.price ? `**$${Number(it.price).toFixed(2)}**` : "", it.pct ? `${Math.round(it.pct)}% off` : "", it.extra || ""]
+        .filter(Boolean).join(" · ").slice(0, 400) || undefined,
+      color: it.color || 0x22c55e,
+      thumbnail: it.image ? { url: it.image } : undefined,
+      footer: { text: `Aurix · ${FEEDS[feed] || feed} · /alerts list to change` },
+    }));
+    if (sent >= 40) break; // stay inside the Worker's request limit
+    const r = await fetch(`https://discord.com/api/v10/channels/${u.dm}/messages`, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+      body: JSON.stringify({ content: `🔔 **${hits.length} new match${hits.length > 1 ? "es" : ""}** for your alerts`, embeds }),
+    });
+    if (r.ok) sent++;
+  }
+  return json({ sent });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -160,7 +337,10 @@ export default {
         headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
         body: JSON.stringify(COMMANDS),
       });
-      return new Response(r.ok ? "/stock registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+      return new Response(r.ok ? "/stock and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+    }
+    if (request.method === "POST" && url.pathname === "/notify") {
+      return notify(request, env);
     }
     if (request.method === "POST" && url.pathname === "/apify-done") {
       return finishLookup(url, request, env);
@@ -170,6 +350,9 @@ export default {
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("bad signature", { status: 401 });
     const interaction = JSON.parse(body);
     if (interaction.type === 1) return json({ type: 1 }); // PING
+    if (interaction.type === 2 && interaction.data.name === "alerts") {
+      return handleAlerts(interaction, env);
+    }
     if (interaction.type === 2 && interaction.data.name === "stock") {
       ctx.waitUntil(startLookup(interaction, env, url.origin));
       return json({ type: 5 });

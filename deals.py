@@ -226,6 +226,7 @@ def main():
         print("[skip] PRICE_ERRORS_WEBHOOK_URL is not set")
         return
 
+    sent = []
     for d in hits:
         embed = build_embed(d, now)
         ping = role and d["score"] >= cfg["ping_thumbs"]
@@ -235,7 +236,17 @@ def main():
             continue
         if post(webhook, embed, content, role if ping else None):
             state["posted"][d["id"]] = now.isoformat()
+            sent.append(d)
         time.sleep(1)
+    if sent:
+        from apify_util import notify
+        items = []
+        for d in sent:
+            p = price_in(d["title"])
+            items.append({"title": d["title"], "url": d["link"], "image": d["image"],
+                          "price": float(p.replace("$", "").replace(",", "")) if p else None,
+                          "text": d["title"] + " " + (d["store"] or ""), "extra": d["store"] or "", "color": 0xE53935})
+        notify("price-errors", items)
 
     keep = now - timedelta(days=14)
     state["posted"] = {k: v for k, v in state["posted"].items()

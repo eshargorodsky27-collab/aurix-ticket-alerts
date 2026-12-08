@@ -6,9 +6,51 @@
       "username": "Aurix GPU Deals",
       "emoji": "🖥️",
       "color": "0x76B900",
-      "searches": ["rtx 5090", "rtx 5080", "rtx 5070", "rtx 5060", "rx 9070", "rx 9060", "graphics card"],
-      "require": ["rtx", "radeon", "rx 9", "rx 7", "geforce", "graphics card", "gpu", "arc b"],
-      "exclude": ["laptop", "prebuilt", "desktop pc", "gaming pc"],
+      "searches": [
+        "rtx 5090",
+        "rtx 5080",
+        "rtx 5070",
+        "rtx 5060",
+        "rx 9070",
+        "rx 9060",
+        "graphics card"
+      ],
+      "require": [
+        "rtx",
+        "radeon",
+        "rx 9",
+        "rx 7",
+        "geforce",
+        "graphics card",
+        "gpu",
+        "arc b"
+      ],
+      "exclude": [
+        "laptop",
+        "notebook",
+        "desktop",
+        "gaming pc",
+        "prebuilt",
+        "pre-built",
+        "tower",
+        "legion",
+        "omen",
+        "alienware",
+        "predator",
+        "nitro",
+        "tuf gaming a",
+        "rog strix g",
+        "zephyrus",
+        "victus",
+        "loq",
+        "katana",
+        "a16",
+        "a15",
+        "a18",
+        "chromebook",
+        "monitor",
+        "tablet"
+      ],
       "min_thumbs": 3,
       "max_age_hours": 12,
       "max_posts": 5
@@ -18,9 +60,25 @@
       "username": "Aurix Pokémon TCG",
       "emoji": "🎴",
       "color": "0xFFCB05",
-      "searches": ["pokemon elite trainer box", "pokemon booster", "pokemon tcg", "pokemon cards"],
-      "require": ["pokemon", "pokémon"],
-      "exclude": ["video game", "switch game", "plush"],
+      "searches": [
+        "pokemon elite trainer box",
+        "pokemon booster",
+        "pokemon tcg",
+        "pokemon cards"
+      ],
+      "require": [
+        "pokemon",
+        "pokémon"
+      ],
+      "exclude": [
+        "video game",
+        "switch game",
+        "nintendo switch",
+        "plush",
+        "lego",
+        "costume",
+        "t-shirt"
+      ],
       "min_thumbs": 0,
       "max_age_hours": 12,
       "max_posts": 5
@@ -30,9 +88,32 @@
       "username": "Aurix Sneakers",
       "emoji": "👟",
       "color": "0xEC4899",
-      "searches": ["jordan", "nike dunk", "air max", "new balance", "adidas samba", "yeezy", "sneakers"],
-      "require": ["jordan", "dunk", "air max", "air force", "new balance", "samba", "yeezy", "sneaker", "shoe"],
-      "exclude": ["kids", "toddler", "socks", "slides"],
+      "searches": [
+        "jordan",
+        "nike dunk",
+        "air max",
+        "new balance",
+        "adidas samba",
+        "yeezy",
+        "sneakers"
+      ],
+      "require": [
+        "jordan",
+        "dunk",
+        "air max",
+        "air force",
+        "new balance",
+        "samba",
+        "yeezy",
+        "sneaker",
+        "shoe"
+      ],
+      "exclude": [
+        "kids",
+        "toddler",
+        "socks",
+        "slides"
+      ],
       "min_thumbs": 5,
       "max_age_hours": 12,
       "max_posts": 4
@@ -43,7 +124,10 @@
       "emoji": "📦",
       "color": "0xFF9900",
       "frontpage": true,
-      "searches": ["amazon lightning deal", "amazon prime deal"],
+      "searches": [
+        "amazon lightning deal",
+        "amazon prime deal"
+      ],
       "store": "amazon",
       "min_thumbs": 15,
       "max_age_hours": 8,

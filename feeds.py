@@ -14,7 +14,7 @@ max_posts items are posted.
 import os
 from datetime import datetime, timezone
 
-from apify_util import first, load_json, money, post_webhook, run_actor, save_json
+from apify_util import first, load_json, money, notify, post_webhook, run_actor, save_json
 
 RETAILER = {
     "s_actors/home-depot-scraper": ("Home Depot", 0xF96302),
@@ -135,6 +135,7 @@ def run_group(group):
                                  money(first(r, "storeDistanceMiles")) or 99))
         seen = set()
         posted = 0
+        sent = {}
         for r in hits:
             k = row_key(r).split("|")[0]
             if k in seen:          # one post per product, nearest store wins
@@ -151,8 +152,18 @@ def run_group(group):
                 ping = role if change in ("back_in_stock", "in_stock_somewhere") else None
                 post_webhook(webhook, build_embed(r, actor, change), job.get("username", "Aurix Deals"),
                              f"<@&{role}>" if ping else None, ping)
+                feed = {"POKEMON": "pokemon", "GPU": "gpu"}.get(ch, "clearance" if group == "clearance" else "restocks")
+                store = RETAILER.get(actor, ("Store", 0))[0]
+                sent.setdefault(feed, []).append({
+                    "title": f"{LABEL.get(change, '🛒')} {first(r, 'title', default='Item')}", "url": first(r, "url"),
+                    "image": first(r, "image"), "price": money(first(r, "clearancePrice", "price")),
+                    "pct": money(first(r, "discountPercent")),
+                    "text": f"{first(r, 'title', default='')} {store} {first(r, 'storeName', default='')} {first(r, 'storeCity', default='')}",
+                    "extra": f"{store} · {first(r, 'storeName', default='online')}"})
             posted += 1
             if posted >= job.get("max_posts", 10):
                 break
         print(f"  posted {posted}")
+        for feed, items in sent.items():
+            notify(feed, items)
     save_json("feeds_state.json", state)

@@ -20,7 +20,9 @@ import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-from apify_util import load_json, post_webhook, save_json
+import re
+
+from apify_util import load_json, notify, post_webhook, save_json
 from deals import fetch, parse_feed, price_in, search_url
 
 FRONTPAGE = "https://slickdeals.net/newsearch.php?" + urllib.parse.urlencode(
@@ -76,6 +78,19 @@ def embed(d, feed, now):
     return e
 
 
+def _price(t):
+    p = price_in(t)
+    try:
+        return float(p.replace("$", "").replace(",", "")) if p else None
+    except ValueError:
+        return None
+
+
+def _pct(t):
+    m = re.search(r"(\d{1,2})%\s*off", t, re.I)
+    return int(m.group(1)) if m else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -111,13 +126,20 @@ def main():
         hits.sort(key=lambda d: -d["score"])
         hits = hits[:feed.get("max_posts", 5)]
         print(f"[info] {ch}: {len(found)} deals read, {len(hits)} to post")
+        sent = []
         for d in hits:
             if args.dry_run:
                 print("  WOULD POST:", d["score"], d["title"][:90])
                 continue
             if post_webhook(hook, embed(d, feed, now), feed.get("username", "Aurix Deals")):
                 state["posted"][f"{ch}:{d['id']}"] = now.isoformat()
+                sent.append(d)
             time.sleep(1)
+        if sent and not args.dry_run:
+            notify(ch.lower(), [{"title": d["title"], "url": d["link"], "image": d["image"],
+                                 "price": _price(d["title"]), "pct": _pct(d["title"] + " " + d["desc"]),
+                                 "text": d["title"] + " " + (d["store"] or ""), "extra": d["store"] or ""}
+                                for d in sent])
 
     old = now - timedelta(days=14)
     state["posted"] = {k: v for k, v in state["posted"].items()

@@ -21,7 +21,7 @@ import sys
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from apify_util import first, load_json, money, post_webhook, run_actor, save_json
+from apify_util import first, load_json, money, notify, post_webhook, run_actor, save_json
 
 
 def sneaker_embed(r, today=False):
@@ -66,6 +66,7 @@ def run_sneakers(cfg, state, dry):
     reminded = state.setdefault("sneakers_today", {})
     today = date.today().isoformat()
     posted = 0
+    sent = []
     for r in sorted(rows, key=lambda r: str(first(r, "releaseDateISO", default="9999"))):
         key = str(first(r, "sku", "productID", "url", "name"))
         rel = str(first(r, "releaseDateISO", default=""))[:10]
@@ -81,7 +82,13 @@ def run_sneakers(cfg, state, dry):
             print("  WOULD POST:", "TODAY" if is_today else rel, first(r, "name", default="?")[:70])
         else:
             post_webhook(hook, sneaker_embed(r, is_today), "Aurix Sneakers")
+            sent.append((r, is_today))
             time.sleep(1)
+    notify("sneakers", [{"title": ("🚨 DROPS TODAY: " if t else "👟 ") + str(first(r, "name", default="Release")),
+                         "url": first(r, "url"), "image": first(r, "imageUrl"), "price": money(first(r, "retailPrice")),
+                         "text": " ".join(str(first(r, k, default="")) for k in ("name", "brand", "colorway", "sku")),
+                         "extra": "Release " + str(first(r, "releaseDateISO", default=""))[:10], "color": 0xEC4899}
+                        for r, t in sent])
     cut = (date.today() - timedelta(days=60)).isoformat()
     state["sneakers_seen"] = {k: v for k, v in seen.items() if v > cut}
     state["sneakers_today"] = {k: v for k, v in reminded.items() if v > cut}
@@ -128,13 +135,19 @@ def run_amazon(cfg, state, dry):
     now = datetime.now(timezone.utc).isoformat()
     rows = [r for r in rows if first(r, "asin") and r["asin"] not in seen]
     rows.sort(key=lambda r: -(money(first(r, "savingsPercentageValue")) or 0))
+    sent = []
     for r in rows[:cfg.get("max_posts", 6)]:
         seen[r["asin"]] = now
         if dry or not hook:
             print("  WOULD POST:", first(r, "savingsPercentageValue"), first(r, "title", default="?")[:70])
         else:
             post_webhook(hook, amazon_embed(r), "Aurix Amazon Deals")
+            sent.append(r)
             time.sleep(1)
+    notify("amazon", [{"title": first(r, "title", default="Amazon deal"), "url": first(r, "link"), "image": first(r, "image"),
+                       "price": money(first(r, "priceToPay")), "pct": money(first(r, "savingsPercentageValue")),
+                       "text": " ".join(str(first(r, k, default="")) for k in ("title", "brand", "category")),
+                       "color": 0xFF9900} for r in sent])
     cut = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
     state["amazon_seen"] = {k: v for k, v in seen.items() if v > cut}
 

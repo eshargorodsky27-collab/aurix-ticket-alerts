@@ -1,4 +1,5 @@
-"""Shared helpers for the Apify-powered feeds (clearance + restocks)."""
+"""Shared helpers for the Aurix feeds."""
+import hashlib
 import json
 import os
 import time
@@ -89,3 +90,27 @@ def money(v):
         return float(s) if s else None
     except ValueError:
         return None
+
+
+NOTIFY_URL = os.environ.get("NOTIFY_URL", "https://aurix-stock.ethan-b55.workers.dev/notify")
+
+
+def notify(feed, items):
+    """Send new deals to the Aurix bot, which DMs members whose /alerts match.
+    items: dicts with title, url, price, pct, text (searchable), image, extra, color.
+    Never raises: personal alerts are a bonus, the channel post already went out."""
+    token = os.environ.get("APIFY_TOKEN")
+    items = [i for i in items if i.get("title")]
+    if not token or not items:
+        return
+    key = hashlib.sha256(("aurix:" + token).encode()).hexdigest()[:24]
+    for i in items:
+        i["text"] = (i.get("text") or i["title"]).lower()
+    try:
+        req = urllib.request.Request(
+            NOTIFY_URL, data=json.dumps({"feed": feed, "items": items[:40]}).encode(), method="POST",
+            headers={"Content-Type": "application/json", "User-Agent": UA, "X-Aurix-Key": key})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            print(f"[info] alerts DMs for {feed}: {r.read().decode()[:80]}")
+    except Exception as e:
+        print(f"[warn] alerts notify ({feed}): {e}")
