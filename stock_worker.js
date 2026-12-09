@@ -1039,7 +1039,8 @@ function profileSummary(p) {
   if (warn.length) lines.push(`⚠️ To finish: ${warn.join("; ")}`);
   const dl = DELIV.find((o) => o.value === (p.deliv || "ping"));
   const qt = QUIET.find((o) => o.value === (p.quiet || "off"));
-  lines.push(`${dl.emoji} ${dl.label}${p.quiet && p.quiet !== "off" ? ` · 🌙 quiet ${qt.label}` : ""}`);
+  const cp = p.cap == null ? DEFAULT_CAP : Number(p.cap);
+  lines.push(`${dl.emoji} ${dl.label}${p.quiet && p.quiet !== "off" ? ` · 🌙 quiet ${qt.label}` : ""}${cp > 0 && p.deliv !== "digest" ? ` · 🚦 up to ${cp} pings a day` : ""}`);
   lines.push(p.paused ? "⏸ All pings **paused**" : "🔔 Pings **on**");
   return lines.join("\n");
 }
@@ -1051,7 +1052,7 @@ function settingsPanel() {
       "**2. 🔔 What to ping me for**: pick the channels and categories you care about",
       "**3. 🔎 Keywords & limits**: what you shop for, min % off, min flip profit",
       "**4. ✈️ Flights**: home airports and where you want to go",
-      "**5. 📬 Pings or DMs**: get deals by DM instead, and set quiet hours so nothing buzzes at night", "",
+      "**5. 📬 Pings or DMs**: get deals by DM, set quiet hours, cap your daily pings, or get one digest a day", "",
       "Typos are fine: `dewlat`, `pokemn`, `newark` and `7722` all get fixed for you.",
       "Only you can see your settings. **⏸ Pause** stops all pings without losing anything.",
     ].join("\n") }],
@@ -1143,10 +1144,11 @@ async function handleSettings(interaction, env) {
   }
   if (interaction.type === 3 && action === "me") return eph(profileSummary(p));
   if (interaction.type === 3 && action === "deliv") return eph("", delivPicker(p));
-  if (interaction.type === 3 && (action === "delivsave" || action === "quietsave")) {
+  if (interaction.type === 3 && (action === "delivsave" || action === "quietsave" || action === "capsave")) {
     const v = String(interaction.data.values?.[0] || "");
     if (action === "delivsave" && DELIV.some((o) => o.value === v)) p.deliv = v;
     if (action === "quietsave" && QUIET.some((o) => o.value === v)) p.quiet = v;
+    if (action === "capsave" && CAPS.some((o) => o.value === v)) p.cap = Number(v);
     await applyProfile(env, uid, p);
     return json({ type: 7, data: delivPicker(p, "✅ Saved.") });
   }
@@ -1176,6 +1178,7 @@ function dueWorkflows(d) {
   if (q === 30 && (h >= 12 || h <= 4)) runs.push(["localflips.yml", {}]);                 // hourly, ~7 AM-11 PM ET
   if (q === 30 && h === 14 && day % 2 === 0) runs.push(["drops.yml", { which: "all" }]);    // every other day
   if (q === 0 && h === 15 && (dow === 1 || dow === 4)) runs.push(["flip.yml", {}]);         // Mon + Thu
+  if (q === 0 && h % 3 === 0) runs.push(["extras.yml", {}]);                                // every 3 hours: bonuses, settlements, auctions, movers
   if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET
   return runs;
 }
@@ -1185,7 +1188,16 @@ const DELIV = [
   { value: "ping", label: "Ping me in the channel", emoji: "🔔" },
   { value: "dm", label: "DM me instead (no channel pings)", emoji: "📬" },
   { value: "both", label: "Both: ping and DM", emoji: "🔁" },
+  { value: "digest", label: "Daily digest: one DM at 6 PM, no pings", emoji: "🗞️" },
 ];
+const CAPS = [
+  { value: "0", label: "No daily limit" },
+  { value: "5", label: "Up to 5 pings a day" },
+  { value: "10", label: "Up to 10 pings a day" },
+  { value: "20", label: "Up to 20 pings a day" },
+  { value: "40", label: "Up to 40 pings a day" },
+];
+const DEFAULT_CAP = 20; // members who never chose: extra deals roll into the evening digest
 const QUIET = [
   { value: "off", label: "No quiet hours" },
   { value: "22-7", label: "10 PM to 7 AM" },
@@ -1205,16 +1217,67 @@ function inQuiet(p, now = new Date()) {
   const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tzFor(p) }).format(now));
   return s < e ? h >= s && h < e : h >= s || h < e;
 }
-async function delivery(env, ids) {
+function localDay(p, now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tzFor(p) }).format(now);
+}
+function localHour(p, now = new Date()) {
+  return Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tzFor(p) }).format(now));
+}
+// item = { t: title, u: url } of the deal being sent, so capped/digest members still get it later
+async function toDigest(env, id, item) {
+  if (!env.SUBS || !item?.t) return;
+  const q = ((await env.SUBS.get(`dg:${id}`, "json")) || []).filter((r) => r.x > Date.now() - 48 * 3600e3);
+  if (q.some((r) => r.t === item.t)) return;
+  q.push({ t: String(item.t).slice(0, 180), u: String(item.u || "").slice(0, 400), x: Date.now() });
+  await env.SUBS.put(`dg:${id}`, JSON.stringify(q.slice(-40)), { expirationTtl: 3 * 86400 });
+}
+async function delivery(env, ids, item) {
   const ping = [], dm = [];
+  const key = item?.t ? String(item.t).slice(0, 60) : "";
   for (const id of [...new Set(ids.map(String))].filter((x) => /^\d{15,22}$/.test(x)).slice(0, 50)) {
     const p = (env.SUBS && (await env.SUBS.get(`prof:${id}`, "json"))) || {};
     if (inQuiet(p)) continue; // quiet hours: no ping, no DM (the deal is still in the channel)
     const m = p.deliv || "ping";
+    if (m === "digest") { await toDigest(env, id, item); continue; }
+    const cap = p.cap == null ? DEFAULT_CAP : Number(p.cap);
+    if (cap > 0 && env.SUBS) {
+      const day = localDay(p);
+      let c = (await env.SUBS.get(`pc:${id}`, "json")) || {};
+      if (c.d !== day) c = { d: day, n: 0, k: [] };
+      if (!key || !c.k.includes(key)) {       // the same deal can be checked twice (match, then post): count it once
+        if (c.n >= cap) { await toDigest(env, id, item); continue; }
+        c.n += 1; if (key) c.k = [...c.k, key].slice(-60);
+        await env.SUBS.put(`pc:${id}`, JSON.stringify(c), { expirationTtl: 2 * 86400 });
+      }
+    }
     if (m !== "dm") ping.push(id);
     if (m !== "ping") dm.push(id);
   }
   return { ping, dm };
+}
+// once an hour: members whose local time is 6 PM get one DM listing what they skipped or saved up
+async function sendDigests(env, now = new Date()) {
+  if (!env.SUBS) return "no kv";
+  let sent = 0, cursor;
+  do {
+    const page = await env.SUBS.list({ prefix: "dg:", cursor });
+    for (const k of page.keys) {
+      const id = k.name.slice(3);
+      const p = (await env.SUBS.get(`prof:${id}`, "json")) || {};
+      if (localHour(p, now) !== 18) continue;
+      const q = (await env.SUBS.get(k.name, "json")) || [];
+      await env.SUBS.delete(k.name);
+      if (!q.length || p.paused) continue;
+      const lines = q.slice(-20).map((r) => (r.u ? `• [${r.t.replace(/[\[\]]/g, "")}](${r.u})` : `• ${r.t}`));
+      let desc = "";
+      for (const l of lines) { if ((desc + l).length > 3800) break; desc += l + "\n"; }
+      const r = await botDM(env, id, { embeds: [{ title: `🗞️ Your Aurix digest: ${q.length} deal${q.length === 1 ? "" : "s"}`, color: 0x1e6fe3,
+        description: desc, footer: { text: "Change how you get deals: #settings → Pings or DMs" } }] }).catch(() => null);
+      if (r?.ok) sent++;
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return `digests sent: ${sent}`;
 }
 async function botDM(env, uid, body) {
   const r = await fetch("https://discord.com/api/v10/users/@me/channels", {
@@ -1231,10 +1294,11 @@ async function sendDMs(env, ids, embeds, content) {
 }
 function delivPicker(p, note = "") {
   return {
-    content: `${note ? note + "\n\n" : ""}**How should Aurix reach you?**\nQuiet hours use your local time (from your ZIP). During them you get no pings or DMs; deals still post in the channels.`,
+    content: `${note ? note + "\n\n" : ""}**How should Aurix reach you?**\nQuiet hours use your local time (from your ZIP). During them you get no pings or DMs; deals still post in the channels.\n🚦 **Daily limit**: after that many pings, the rest wait for one digest DM at 6 PM. 🗞️ **Daily digest** skips pings completely.`,
     components: [
       { type: 1, components: [{ type: 3, custom_id: "set:delivsave", placeholder: "Pings or DMs", options: DELIV.map((o) => ({ ...o, emoji: { name: o.emoji }, default: (p.deliv || "ping") === o.value })) }] },
       { type: 1, components: [{ type: 3, custom_id: "set:quietsave", placeholder: "Quiet hours", options: QUIET.map((o) => ({ ...o, emoji: { name: "🌙" }, default: (p.quiet || "off") === o.value })) }] },
+      { type: 1, components: [{ type: 3, custom_id: "set:capsave", placeholder: "Daily ping limit", options: CAPS.map((o) => ({ ...o, emoji: { name: "🚦" }, default: String(p.cap == null ? DEFAULT_CAP : p.cap) === o.value })) }] },
     ],
   };
 }
@@ -1246,7 +1310,8 @@ const JOIN_CHANNEL = "1579512904179519678"; // #join-premium
 const SETTINGS_CHANNEL = "1579863020547604633";
 const GUIDES_CHANNEL = "1579754298231750756";
 const DEAL_CHANNELS = new Set([LF_CHANNEL, "1579572954281414666", "1579576420512833626", "1579582722035290112", "1579582610253021276",
-  "1579582660232224838", "1579582678913655036", "1579573014003978293", "1579211545823543489", "1580048703723671653", "1580048750330511450"]);
+  "1579582660232224838", "1579582678913655036", "1579573014003978293", "1579211545823543489", "1580048703723671653", "1580048750330511450",
+  "1580083569592631466", "1580083637062344764", "1580083660080681050", "1580083682226733056"]);
 const PREVIEW_HOURS_ET = [10, 13, 17, 20];   // up to 4 a day
 const PREVIEW_DELAY_H = 3;
 async function queuePreview(env, embed, src) {
@@ -1434,6 +1499,7 @@ export default {
     })());
     if (when.getUTCMinutes() < 15) ctx.waitUntil(cleanLocalFlips(env, when.getTime()).then((r) => console.log("local flips cleanup", r)));
     if (when.getUTCMinutes() < 15) ctx.waitUntil(postPreview(env, when).then((r) => console.log("preview", r)).catch((e) => console.log("preview error", e)));
+    if (when.getUTCMinutes() < 15) ctx.waitUntil(sendDigests(env, when).then((r) => console.log(r)).catch((e) => console.log("digest error", e)));
     ctx.waitUntil(onboardNew(env).then((r) => console.log("onboarding", r)).catch((e) => console.log("onboarding error", e)));
   },
   async fetch(request, env, ctx) {
@@ -1476,7 +1542,7 @@ export default {
       if (!/^\d{15,22}$/.test(String(body.channel || ""))) return json({ ok: false, err: "bad channel" }, 400);
       if (body.feed && body.items) await logRecap(env, body.feed, body.items).catch(() => {});
       const asked = (body.ping || []).filter((id) => /^\d{15,22}$/.test(String(id))).slice(0, 50);
-      const { ping: pings, dm } = asked.length ? await delivery(env, asked) : { ping: [], dm: [] };
+      const { ping: pings, dm } = asked.length ? await delivery(env, asked, { t: body.embeds?.[0]?.title, u: body.embeds?.[0]?.url }) : { ping: [], dm: [] };
       if (dm.length) ctx.waitUntil(sendDMs(env, dm, body.embeds));
       if (DEAL_CHANNELS.has(String(body.channel)) && body.embeds?.[0]) ctx.waitUntil(queuePreview(env, body.embeds[0], body.channel));
       const res = await botPost(env, body.channel, {
@@ -1494,7 +1560,7 @@ export default {
       const users = Object.entries(await pfUsers(env, body.feed));
       const pings = [], dms = [];
       for (const it of body.items || []) {
-        const d = await delivery(env, users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id));
+        const d = await delivery(env, users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id), { t: it.title, u: it.url });
         pings.push(d.ping); dms.push(d.dm);
       }
       return json({ pings, dms });
@@ -1557,14 +1623,14 @@ export default {
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("set:")) {
       const act = String(interaction.data.custom_id).split(":")[1];
       // saving touches many KV entries + a ZIP lookup: acknowledge now (Discord allows 3s), finish in the background
-      if (["locsave", "kwsave", "flysave", "wantsave", "wantall", "wantnone", "pause", "reset", "delivsave", "quietsave"].includes(act)) {
+      if (["locsave", "kwsave", "flysave", "wantsave", "wantall", "wantnone", "pause", "reset", "delivsave", "quietsave", "capsave"].includes(act)) {
         ctx.waitUntil((async () => {
           let data;
           try { data = (await (await handleSettings(interaction, env)).json()).data || {}; }
           catch (e) { data = { content: "Something went wrong saving that. Try again in a minute." }; console.log("settings error", e && e.stack); }
           await editReply(env, interaction.token, { content: data.content || "✅ Saved.", components: data.components || [] });
         })());
-        return json(act.startsWith("want") || act === "delivsave" || act === "quietsave" ? { type: 6 } : { type: 5, data: { flags: 64 } });
+        return json(act.startsWith("want") || act === "delivsave" || act === "quietsave" || act === "capsave" ? { type: 6 } : { type: 5, data: { flags: 64 } });
       }
       return handleSettings(interaction, env);
     }

@@ -1,0 +1,401 @@
+#!/usr/bin/env python3
+"""
+Extra free feeds for Aurix (no Apify cost). Each one posts into its own channel as the Aurix bot:
+
+  bank      bank + credit card signup bonuses (Doctor of Credit RSS)
+  class     open class-action settlements you can claim (Top Class Actions RSS)
+  gov       government surplus auctions worth flipping (GSA Auctions API)
+  tcg       Pokemon cards and sealed product whose price jumped or dropped (TCGCSV / TCGplayer data)
+  lego      LEGO sets retiring soon (Brickset API, needs BRICKSET_API_KEY)
+  ebay      new eBay listings priced well under what others ask (eBay Browse API, needs EBAY_CLIENT_ID/SECRET)
+  tickets   resale price moves for watched artists (SeatGeek API, needs SEATGEEK_CLIENT_ID)
+
+Channels and settings live in extras_config.json; what was already posted is in extras_state.json.
+
+Usage: python3 extras.py [--only bank,class] [--dry-run]
+"""
+import argparse
+import base64
+import html
+import json
+import os
+import re
+import statistics
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+from apify_util import bot_post, load_json, save_json
+from deals import fetch, tag
+
+UA = "Mozilla/5.0 (compatible; AurixBot/1.0)"
+NOW = datetime.now(timezone.utc)
+
+
+def get_json(url, headers=None, data=None, timeout=40):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def clean(s, n=400):
+    s = html.unescape(re.sub(r"<[^>]+>", " ", s or ""))
+    s = re.sub(r"\s+", " ", s).strip()
+    s = re.sub(r"\s*(Read More|The post .* appeared first on .*)$", "", s).strip()
+    return s if len(s) <= n else s[: n - 1].rsplit(" ", 1)[0] + "…"
+
+
+def rss(url):
+    out = []
+    for b in re.findall(r"<item>(.*?)</item>", fetch(url), re.S):
+        try:
+            from email.utils import parsedate_to_datetime
+            when = parsedate_to_datetime(tag(b, "pubDate"))
+        except (TypeError, ValueError):
+            when = None
+        desc = tag(b, "description")
+        out.append({"id": tag(b, "guid") or tag(b, "link"), "title": html.unescape(tag(b, "title")),
+                    "link": html.unescape(tag(b, "link")), "desc": clean(desc.split("<p>The post")[0]), "when": when})
+    return out
+
+
+class Poster:
+    def __init__(self, state, dry):
+        self.state, self.dry, self.sent = state, dry, 0
+
+    def seen(self, feed, key):
+        return str(key) in self.state.setdefault(feed, {})
+
+    def post(self, feed, key, channel, embed):
+        if self.dry or not channel:
+            print(f"[dry] {feed}: {embed.get('title')}" + ("" if channel else "  (no channel set)"))
+            ok = self.dry
+        else:
+            ok = bot_post(channel, embed, feed=feed, item={"title": embed.get("title"), "url": embed.get("url")})
+            time.sleep(1.2)
+        if ok:
+            self.state.setdefault(feed, {})[str(key)] = int(time.time())
+            self.sent += 1
+        return ok
+
+
+# ---------------------------------------------------------------- bank / card bonuses
+def run_bank(cfg, P):
+    c = cfg["bank"]
+    n = 0
+    for kind, url in c["feeds"].items():
+        for it in rss(url):
+            if n >= c.get("max_posts", 5) or P.seen("bank", it["id"]):
+                continue
+            if it["when"] and it["when"] < NOW - timedelta(days=c.get("max_age_days", 3)):
+                continue
+            if any(w in it["title"].lower() for w in c.get("exclude", [])):
+                continue
+            amount = re.search(r"\$[\d,]+(?:\.\d+)?|\b[\d,]{2,3}(?:,\d{3})?\s*(?:points|miles)\b", it["title"], re.I)
+            emb = {"title": ("🏦 " if kind == "bank" else "💳 ") + it["title"][:240], "url": it["link"],
+                   "color": 0x16A34A if kind == "bank" else 0x7C3AED,
+                   "description": it["desc"] + f"\n\n[Full details and how to qualify]({it['link']})",
+                   "fields": [{"name": "Type", "value": "Bank account bonus" if kind == "bank" else "Credit card bonus", "inline": True}]
+                   + ([{"name": "Bonus", "value": amount.group(0), "inline": True}] if amount else []),
+                   "footer": {"text": "Source: Doctor of Credit · 18+ · read the terms before you apply · not financial advice"}}
+            if P.post("bank", it["id"], c["channel_id"], emb):
+                n += 1
+    print(f"[bank] posted {n}")
+
+
+# ---------------------------------------------------------------- class actions
+def run_class(cfg, P):
+    c = cfg["class"]
+    n = 0
+    for it in rss(c["feed"]):
+        if n >= c.get("max_posts", 5) or P.seen("class", it["id"]):
+            continue
+        if it["when"] and it["when"] < NOW - timedelta(days=c.get("max_age_days", 4)):
+            continue
+        total = re.search(r"\$[\d.,]+\s?[MBK]?(?:illion)?", it["title"])
+        due = re.search(r"(?:by|before|deadline[^.]{0,20}?)\s+([A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})", it["desc"])
+        fields = []
+        if total:
+            fields.append({"name": "Settlement", "value": total.group(0), "inline": True})
+        if due:
+            fields.append({"name": "Claim by", "value": due.group(1), "inline": True})
+        emb = {"title": "⚖️ " + it["title"][:240], "url": it["link"], "color": 0xF59E0B,
+               "description": f"**What it's for:** {it['desc']}\n\n[Who qualifies and how to file a claim]({it['link']})",
+               "fields": fields,
+               "footer": {"text": "Source: Top Class Actions · only claim if you truly qualify"}}
+        if P.post("class", it["id"], c["channel_id"], emb):
+            n += 1
+    print(f"[class] posted {n}")
+
+
+# ---------------------------------------------------------------- government surplus
+def run_gov(cfg, P):
+    c = cfg["gov"]
+    key = os.environ.get("DATA_GOV_API_KEY") or "DEMO_KEY"
+    rows = get_json(f"https://api.gsa.gov/assets/gsaauctions/v2/auctions?api_key={key}&format=JSON", timeout=90).get("Results", [])
+    want = re.compile("|".join(c["keywords"]), re.I)
+    skip = re.compile("|".join(c["exclude"]), re.I)
+    n = 0
+    for r in rows:
+        name = (r.get("itemName") or "").strip()
+        lot = f"{r.get('saleNo')}-{r.get('lotNo')}"
+        if n >= c.get("max_posts", 6) or P.seen("gov", lot) or r.get("auctionStatus") != "Active":
+            continue
+        if not want.search(name) or skip.search(name):
+            continue
+        try:
+            end = datetime.strptime(r["aucEndDt"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            continue
+        days = (end - NOW).days + 1
+        if not 0 <= days <= c.get("ends_within_days", 5):
+            continue
+        bid = r.get("highBidAmount")
+        if bid and bid > c.get("max_bid", 1500):
+            continue
+        where = ", ".join(x for x in [(r.get("propertyCity") or "").strip(), (r.get("propertyState") or "").strip()] if x)
+        emb = {"title": "🏛️ " + name[:240], "url": r.get("itemDescURL"), "color": 0x0EA5E9,
+               "description": clean(r.get("lotInfo"), 350) + f"\n\n[View the lot and bid]({r.get('itemDescURL')})",
+               "fields": [{"name": "Current bid", "value": f"${bid:,.0f}" if bid else "No bids yet", "inline": True},
+                          {"name": "Ends", "value": end.strftime("%b %d") + f" ({days}d)", "inline": True},
+                          {"name": "Pickup", "value": where or "See listing", "inline": True},
+                          {"name": "Seller", "value": (r.get("agencyName") or "US Government")[:80], "inline": True}],
+               "footer": {"text": "GSA Auctions · free to register · most lots are pickup only, check before you bid"}}
+        if r.get("imageURL"):
+            emb["thumbnail"] = {"url": r["imageURL"]}
+        if P.post("gov", lot, c["channel_id"], emb):
+            n += 1
+    print(f"[gov] {len(rows)} active lots, posted {n}")
+
+
+# ---------------------------------------------------------------- Pokemon price movers
+def run_tcg(cfg, P):
+    c = cfg["tcg"]
+    base = "https://tcgcsv.com/tcgplayer/3"
+    groups = [g for g in get_json(f"{base}/groups")["results"] if (g.get("publishedOn") or "") <= NOW.isoformat()]
+    groups.sort(key=lambda g: g.get("publishedOn") or "", reverse=True)
+    prev = load_json("tcg_prices.json", {})
+    today, cur, movers = NOW.strftime("%Y-%m-%d"), {}, []
+    for g in groups[: c.get("sets", 14)]:
+        gid = g["groupId"]
+        try:
+            prods = {p["productId"]: p for p in get_json(f"{base}/{gid}/products")["results"]}
+            prices = get_json(f"{base}/{gid}/prices")["results"]
+        except Exception as e:  # one set failing shouldn't stop the rest
+            print(f"[warn] tcg {g['name']}: {e}")
+            continue
+        time.sleep(0.4)
+        for pr in prices:
+            m = pr.get("marketPrice")
+            p = prods.get(pr["productId"])
+            if not m or not p:
+                continue
+            k = f"{pr['productId']}|{pr.get('subTypeName')}"
+            cur[k] = m
+            old = (prev.get("prices") or {}).get(k)
+            if old and m >= c.get("min_price", 10) and abs(m - old) >= c.get("min_change", 5):
+                pct = (m - old) / old * 100
+                if abs(pct) >= c.get("min_pct", 15):
+                    sub = pr.get("subTypeName") or ""
+                    movers.append({"pct": pct, "old": old, "new": m, "url": p.get("url"), "set": g["name"],
+                                   "name": p["name"] + (f" ({sub})" if sub and sub != "Normal" else "")})
+    if prev.get("day") != today:  # compare against yesterday, so only roll the snapshot once a day
+        save_json("tcg_prices.json", {"day": today, "prices": cur})
+    if not prev.get("prices"):
+        return print(f"[tcg] first run: saved {len(cur)} prices, movers start tomorrow")
+    if P.seen("tcg", today) or not movers:
+        return print(f"[tcg] {len(movers)} movers, nothing new to post")
+    line = lambda x: f"[{x['name'][:70]}]({x['url']}) · ${x['old']:,.2f} → **${x['new']:,.2f}** ({x['pct']:+.0f}%)\n*{x['set']}*"
+    up = sorted([x for x in movers if x["pct"] > 0], key=lambda x: -x["pct"])[:8]
+    down = sorted([x for x in movers if x["pct"] < 0], key=lambda x: x["pct"])[:5]
+    parts = []
+    if up:
+        parts.append("**📈 Rising**\n" + "\n".join(line(x) for x in up))
+    if down:
+        parts.append("**📉 Dropping**\n" + "\n".join(line(x) for x in down))
+    emb = {"title": f"🎴 Pokémon price movers · {NOW.strftime('%b %d')}", "color": 0xEF4444,
+           "description": "\n\n".join(parts)[:4000],
+           "footer": {"text": "TCGplayer market price vs yesterday (data via TCGCSV) · newest sets · prices can swing back"}}
+    P.post("tcg", today, c["channel_id"], emb)
+    print(f"[tcg] {len(movers)} movers")
+
+
+# ---------------------------------------------------------------- LEGO retiring soon
+def run_lego(cfg, P):
+    c = cfg["lego"]
+    key = os.environ.get("BRICKSET_API_KEY", "").strip()
+    if not key or key.startswith("http"):
+        return print("[lego] skipped: BRICKSET_API_KEY is missing or not a Brickset key")
+    week = NOW.strftime("%G-W%V")
+    if P.seen("lego", week):
+        return print("[lego] already posted this week")
+    soon = []
+    for year in (NOW.year - 2, NOW.year - 1, NOW.year):
+        q = urllib.parse.urlencode({"apiKey": key, "userHash": "", "params": json.dumps({"year": str(year), "pageSize": 500})})
+        d = get_json("https://brickset.com/api/v3.asmx/getSets?" + q)
+        if d.get("status") != "success":
+            return print(f"[lego] Brickset said: {d.get('status')} {str(d.get('message'))[:100]}")
+        for s in d.get("sets") or []:
+            us = ((s.get("LEGOCom") or {}).get("US") or {})
+            raw = s.get("exitDate") or us.get("dateLastAvailable")
+            price = us.get("retailPrice")
+            if not raw or not price:
+                continue
+            try:
+                end = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+                end = end if end.tzinfo else end.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            days = (end - NOW).days
+            if 0 <= days <= c.get("within_days", 90) and price >= c.get("min_price", 20):
+                soon.append((days, s, price, end))
+        time.sleep(1)
+    if not soon:
+        return print("[lego] no sets retiring soon found")
+    soon.sort(key=lambda x: x[0])
+    lines = [f"**[{s.get('number')} {s.get('name')}]({s.get('bricksetURL')})** · ${price:,.2f} · {s.get('pieces') or '?'} pcs · "
+             f"{s.get('theme')} · leaves **{end.strftime('%b %d')}**" for _, s, price, end in soon[:20]]
+    emb = {"title": f"🧱 LEGO sets retiring in the next {c.get('within_days', 90)} days", "color": 0xFACC15,
+           "description": "Sets often climb in price after LEGO stops selling them. Buy at or under retail while you can.\n\n"
+                          + "\n".join(lines)[:3800],
+           "footer": {"text": "Dates and prices from Brickset / LEGO.com (US) · retirement dates can move"}}
+    P.post("lego", week, c["channel_id"], emb)
+    print(f"[lego] {len(soon)} sets retiring soon")
+
+
+# ---------------------------------------------------------------- eBay underpriced new listings
+def ebay_token():
+    cid, sec = os.environ.get("EBAY_CLIENT_ID", ""), os.environ.get("EBAY_CLIENT_SECRET", "")
+    if not cid or not sec:
+        return None
+    auth = base64.b64encode(f"{cid}:{sec}".encode()).decode()
+    d = get_json("https://api.ebay.com/identity/v1/oauth2/token",
+                 headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"},
+                 data=b"grant_type=client_credentials&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope")
+    return d.get("access_token")
+
+
+def run_ebay(cfg, P):
+    c = cfg["ebay"]
+    tok = ebay_token()
+    if not tok:
+        return print("[ebay] skipped: EBAY_CLIENT_ID / EBAY_CLIENT_SECRET not set")
+    H = {"Authorization": "Bearer " + tok, "X-EBAY-C-MARKETPLACE-ID": "EBAY_US"}
+    api = "https://api.ebay.com/buy/browse/v1/item_summary/search?"
+    total = lambda i: float(i["price"]["value"]) + float(((i.get("shippingOptions") or [{}])[0].get("shippingCost") or {}).get("value") or 0)
+    n = 0
+    for s in c["searches"]:
+        cond = "conditionIds:{1000}" if s.get("new") else "conditionIds:{3000}"
+        flt = f"buyingOptions:{{FIXED_PRICE}},{cond},price:[{s['min']}..{s['max']}],priceCurrency:USD,itemLocationCountry:US"
+        must = [w.lower() for w in s.get("must", s["q"].split())]
+        bad = re.compile("|".join(c["exclude"] + s.get("exclude", [])), re.I)
+        ok = lambda i: all(w in i["title"].lower() for w in must) and not bad.search(i["title"])
+        try:
+            market = [i for i in get_json(api + urllib.parse.urlencode({"q": s["q"], "filter": flt, "limit": 100}), H).get("itemSummaries", []) if ok(i)]
+            fresh = [i for i in get_json(api + urllib.parse.urlencode({"q": s["q"], "filter": flt, "limit": 50, "sort": "newlyListed"}), H).get("itemSummaries", []) if ok(i)]
+        except Exception as e:
+            print(f"[warn] ebay {s['q']}: {e}")
+            continue
+        if len(market) < c.get("min_listings", 12):
+            continue
+        med = statistics.median(total(i) for i in market)
+        for i in fresh:
+            t = total(i)
+            if n >= c.get("max_posts", 6) or P.seen("ebay", i["itemId"]) or t > med * c.get("max_ratio", 0.65):
+                continue
+            if int((i.get("seller") or {}).get("feedbackScore") or 0) < c.get("min_feedback", 20):
+                continue  # brand-new sellers with too-good prices are usually scams
+            emb = {"title": "🔎 " + i["title"][:240], "url": i["itemWebUrl"], "color": 0xE53238,
+                   "description": f"**${t:,.2f}** shipped · others ask about **${med:,.0f}** ({(1 - t / med) * 100:.0f}% under)\n"
+                                  f"[Open on eBay]({i['itemWebUrl']})",
+                   "fields": [{"name": "Condition", "value": i.get("condition") or "?", "inline": True},
+                              {"name": "Seller", "value": f"{i['seller'].get('username')} ({i['seller'].get('feedbackScore')}, {i['seller'].get('feedbackPercentage')}%)", "inline": True},
+                              {"name": "Compared with", "value": f"{len(market)} live listings of *{s['q']}*", "inline": True}],
+                   "footer": {"text": "Compared with current asking prices, not sold prices. Run /price to confirm, and check photos and seller before buying."}}
+            if (i.get("image") or {}).get("imageUrl"):
+                emb["thumbnail"] = {"url": i["image"]["imageUrl"]}
+            if P.post("ebay", i["itemId"], c["channel_id"], emb):
+                n += 1
+        time.sleep(0.5)
+    print(f"[ebay] posted {n}")
+
+
+# ---------------------------------------------------------------- ticket resale prices
+def run_tickets(cfg, P):
+    c = cfg["tickets"]
+    cid = os.environ.get("SEATGEEK_CLIENT_ID", "")
+    if not cid:
+        return print("[tickets] skipped: SEATGEEK_CLIENT_ID not set")
+    names = (load_json("watchlist.json", {}).get("names") or [])[: c.get("max_artists", 25)]
+    snap = P.state.setdefault("ticket_prices", {})
+    n = 0
+    for name in names:
+        try:
+            q = urllib.parse.urlencode({"client_id": cid, "q": name, "per_page": 15, "sort": "datetime_utc.asc", "venue.country": "US"})
+            events = get_json("https://api.seatgeek.com/2/events?" + q).get("events", [])
+        except Exception as e:
+            print(f"[warn] tickets {name}: {e}")
+            continue
+        time.sleep(0.4)
+        for e in events:
+            st = e.get("stats") or {}
+            low, avg, cnt = st.get("lowest_price"), st.get("average_price"), st.get("listing_count") or 0
+            if not low or cnt < c.get("min_listings", 20):
+                continue
+            eid = str(e["id"])
+            old = snap.get(eid)
+            snap[eid] = {"low": low, "t": int(time.time())}
+            if not old or n >= c.get("max_posts", 6):
+                continue
+            pct = (low - old["low"]) / old["low"] * 100
+            if abs(pct) < c.get("min_pct", 20) or abs(low - old["low"]) < c.get("min_change", 15):
+                continue
+            v = e.get("venue") or {}
+            when = (e.get("datetime_local") or "")[:10]
+            emb = {"title": ("📈 " if pct > 0 else "📉 ") + e.get("short_title", e.get("title", name))[:230], "url": e.get("url"),
+                   "color": 0x22C55E if pct > 0 else 0xEF4444,
+                   "description": f"Cheapest resale ticket went from **${old['low']:,.0f}** to **${low:,.0f}** ({pct:+.0f}%).\n"
+                                  + ("Prices are climbing: good sign if you're holding tickets." if pct > 0 else "Prices are falling: careful if you planned to flip this one.")
+                                  + f"\n[See listings]({e.get('url')})",
+                   "fields": [{"name": "Date", "value": when or "?", "inline": True},
+                              {"name": "Venue", "value": f"{v.get('name', '?')}, {v.get('city', '')} {v.get('state', '')}"[:100], "inline": True},
+                              {"name": "Average / listings", "value": f"${avg:,.0f} · {cnt}" if avg else str(cnt), "inline": True}],
+                   "footer": {"text": "Resale prices from SeatGeek, fees not included · pairs with #presale-alerts"}}
+            if P.post("tickets", f"{eid}:{NOW.strftime('%Y-%m-%d')}", c["channel_id"], emb):
+                n += 1
+    for k in [k for k, v in snap.items() if v["t"] < time.time() - 21 * 86400]:
+        del snap[k]
+    print(f"[tickets] tracking {len(snap)} events, posted {n}")
+
+
+RUNNERS = {"bank": run_bank, "class": run_class, "gov": run_gov, "tcg": run_tcg, "lego": run_lego, "ebay": run_ebay, "tickets": run_tickets}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", default="")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    cfg = load_json("extras_config.json", {})
+    state = load_json("extras_state.json", {})
+    P = Poster(state, a.dry_run)
+    for name in [x for x in a.only.split(",") if x] or list(RUNNERS):
+        if cfg.get(name, {}).get("off"):
+            continue
+        try:
+            RUNNERS[name](cfg, P)
+        except Exception as e:  # one feed failing must not stop the others
+            print(f"[error] {name}: {type(e).__name__}: {e}")
+    cut = time.time() - 60 * 86400
+    for feed, seen in state.items():
+        if feed != "ticket_prices":
+            for k in [k for k, v in seen.items() if isinstance(v, int) and v < cut]:
+                del seen[k]
+    if not a.dry_run:
+        save_json("extras_state.json", state)
+    print(f"[done] {P.sent} posts")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -69,8 +70,39 @@ def send_dms(users, embed):
 AVATAR = "https://raw.githubusercontent.com/eshargorodsky27-collab/aurix-ticket-alerts/main/assets/aurix-icon.png"
 
 
+def cart_link(text):
+    """A one-tap add-to-cart link for the first product URL found (Amazon, Best Buy, Walmart)."""
+    text = text or ""
+    m = re.search(r"amazon\.com/(?:[^\s)\]]*?/)?(?:dp|gp/product)/([A-Z0-9]{10})", text)
+    if m:
+        return f"https://www.amazon.com/gp/aws/cart/add.html?ASIN.1={m.group(1)}&Quantity.1=1"
+    m = re.search(r"bestbuy\.com/[^\s)\]]*?(?:skuId=|/sku/|/)(\d{7,8})(?:\.p)?", text)
+    if m:
+        return f"https://api.bestbuy.com/click/-/{m.group(1)}/cart"
+    m = re.search(r"walmart\.com/ip/(?:[^\s)\]/]+/)?(\d{6,12})", text)
+    if m:
+        return f"https://affil.walmart.com/cart/addToCart?items={m.group(1)}"
+    return None
+
+
+def add_cart(embed):
+    """Adds a '🛒 Add to cart' field when the deal links straight to a supported store."""
+    try:
+        if any("Add to cart" in str(f.get("value")) for f in embed.get("fields") or []):
+            return embed
+        blob = " ".join([str(embed.get("url") or ""), str(embed.get("description") or "")]
+                        + [str(f.get("value")) for f in embed.get("fields") or []])
+        link = cart_link(blob)
+        if link:
+            embed.setdefault("fields", []).append({"name": "Fast checkout", "value": f"[🛒 Add to cart]({link})", "inline": True})
+    except Exception:
+        pass
+    return embed
+
+
 def post_webhook(url, embed, username, content=None, role_id=None, users=None):
     asked = users
+    add_cart(embed)
     users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
     mentions = {"parse": []}
     if role_id:
@@ -158,6 +190,7 @@ def worker_call(path, body, timeout=60):
 def bot_post(channel_id, embed, feed=None, item=None, users=None):
     """Post an embed into a channel as the Aurix bot (no webhook secret needed). users = members
     to reach; the bot pings or DMs each one as they chose in #settings."""
+    add_cart(embed)
     who = [str(x) for x in (users or []) if str(x).isdigit()] + list(getattr(users, "dm", []) or [])
     res = worker_call("/post", {"channel": str(channel_id), "embeds": [embed], "ping": list(dict.fromkeys(who))[:50],
                                 "feed": feed, "items": [item] if item else None})

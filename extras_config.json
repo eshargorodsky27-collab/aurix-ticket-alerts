@@ -1,0 +1,243 @@
+{
+  "bank": {
+    "channel_id": "1580083569592631466",
+    "max_posts": 5,
+    "max_age_days": 3,
+    "exclude": [
+      "expired",
+      "[dead]",
+      "ymmv",
+      "recap",
+      "reminder"
+    ],
+    "feeds": {
+      "bank": "https://www.doctorofcredit.com/category/bank-account-bonuses/feed/",
+      "card": "https://www.doctorofcredit.com/category/credit-card-bonuses/feed/"
+    }
+  },
+  "class": {
+    "channel_id": "1580083637062344764",
+    "max_posts": 5,
+    "max_age_days": 4,
+    "feed": "https://topclassactions.com/category/lawsuit-settlements/open-lawsuit-settlements/feed/"
+  },
+  "gov": {
+    "channel_id": "1580083660080681050",
+    "max_posts": 6,
+    "ends_within_days": 5,
+    "max_bid": 1500,
+    "keywords": [
+      "laptop",
+      "macbook",
+      "ipad",
+      "iphone",
+      "camera",
+      "lens",
+      "drone",
+      "dewalt",
+      "milwaukee",
+      "makita",
+      "snap-on",
+      "generator",
+      "welder",
+      "chainsaw",
+      "mower",
+      "tool",
+      "gaming",
+      "playstation",
+      "xbox",
+      "bicycle",
+      "e-bike",
+      "golf cart",
+      "atv",
+      "jewelry",
+      "watch",
+      "coin",
+      "guitar",
+      "speaker",
+      "printer 3d"
+    ],
+    "exclude": [
+      "scrap",
+      "aircraft",
+      "ballast",
+      "furniture",
+      "cabinet",
+      "desk",
+      "chair",
+      "medical",
+      "x-ray",
+      "dental",
+      "refrigerat",
+      "freezer",
+      "vehicle parts",
+      "tire",
+      "printer tray",
+      "toner",
+      "office",
+      "pallet of books",
+      "hazmat",
+      "monitors",
+      "printers",
+      "accessories"
+    ]
+  },
+  "tcg": {
+    "channel_id": "1579582610253021276",
+    "sets": 14,
+    "min_price": 10,
+    "min_change": 5,
+    "min_pct": 15
+  },
+  "lego": {
+    "channel_id": "1580048750330511450",
+    "within_days": 90,
+    "min_price": 20
+  },
+  "ebay": {
+    "channel_id": "1580083682226733056",
+    "max_posts": 6,
+    "max_ratio": 0.65,
+    "min_listings": 12,
+    "min_feedback": 20,
+    "exclude": [
+      "for parts",
+      "not working",
+      "broken",
+      "read desc",
+      "box only",
+      "empty box",
+      "no console",
+      "replica",
+      "custom",
+      "lot of",
+      "case only",
+      "manual only",
+      "damaged",
+      "cracked",
+      "as is",
+      "as-is",
+      "locked",
+      "repair"
+    ],
+    "searches": [
+      {
+        "q": "playstation 5 slim console",
+        "must": [
+          "ps5"
+        ],
+        "min": 150,
+        "max": 600,
+        "exclude": [
+          "controller only",
+          "digital code"
+        ]
+      },
+      {
+        "q": "nintendo switch oled console",
+        "must": [
+          "switch",
+          "oled"
+        ],
+        "min": 100,
+        "max": 400
+      },
+      {
+        "q": "steam deck oled",
+        "must": [
+          "steam",
+          "deck"
+        ],
+        "min": 200,
+        "max": 700
+      },
+      {
+        "q": "meta quest 3",
+        "must": [
+          "quest",
+          "3"
+        ],
+        "min": 150,
+        "max": 600,
+        "exclude": [
+          "quest 3s",
+          "strap",
+          "case"
+        ]
+      },
+      {
+        "q": "rtx 4070 super",
+        "must": [
+          "4070"
+        ],
+        "min": 250,
+        "max": 800,
+        "exclude": [
+          "laptop",
+          "prebuilt",
+          "pc "
+        ]
+      },
+      {
+        "q": "rtx 4080 super",
+        "must": [
+          "4080"
+        ],
+        "min": 500,
+        "max": 1400,
+        "exclude": [
+          "laptop",
+          "prebuilt",
+          "pc "
+        ]
+      },
+      {
+        "q": "dyson v15 detect",
+        "must": [
+          "dyson",
+          "v15"
+        ],
+        "min": 150,
+        "max": 700
+      },
+      {
+        "q": "milwaukee m18 fuel combo kit",
+        "must": [
+          "milwaukee",
+          "m18"
+        ],
+        "min": 120,
+        "max": 700,
+        "new": true
+      },
+      {
+        "q": "pokemon elite trainer box sealed",
+        "must": [
+          "elite",
+          "trainer"
+        ],
+        "min": 40,
+        "max": 400,
+        "new": true
+      },
+      {
+        "q": "airpods pro 2",
+        "must": [
+          "airpods",
+          "pro"
+        ],
+        "min": 80,
+        "max": 250,
+        "new": true
+      }
+    ]
+  },
+  "tickets": {
+    "channel_id": "1580083704422727842",
+    "max_artists": 25,
+    "max_posts": 6,
+    "min_listings": 20,
+    "min_pct": 20,
+    "min_change": 15
+  }
+}
