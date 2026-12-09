@@ -62,7 +62,28 @@ def keep(d, feed, cutoff):
     return True
 
 
-def embed(d, feed, now):
+def lego_fields(x, price):
+    """Retail price, % off, pieces, retiring status and eBay resale for a LEGO deal."""
+    f = []
+    info = x.get("info") or {}
+    if x.get("msrp"):
+        f.append({"name": "LEGO retail", "value": f"${x['msrp']:,.2f} → **{x['off']}% off**" if x.get("off", 0) > 0
+                  else f"${x['msrp']:,.2f} (no discount vs retail)", "inline": True})
+    if info.get("pieces") and price:
+        f.append({"name": "Pieces", "value": f"{info['pieces']:,} · {price / info['pieces'] * 100:.1f}¢ each", "inline": True})
+    if x.get("resale"):
+        net = x["resale"] * 0.8675 - 15 - (price or 0)
+        f.append({"name": "Sells sealed on eBay", "value": f"~${x['resale']:,.0f} · {'+' if net >= 0 else '−'}${abs(net):,.0f} after fees + shipping",
+                  "inline": True})
+    if x.get("status"):
+        f.append({"name": "Status", "value": x["status"], "inline": False})
+    if info.get("theme"):
+        year = f" ({info['year']})" if info.get("year") else ""
+        f.append({"name": "Set", "value": f"{x['num']} · {info['theme']}{year}", "inline": True})
+    return f
+
+
+def embed(d, feed, now, extra=None):
     fields = []
     p = price_in(d["title"])
     if p:
@@ -70,6 +91,8 @@ def embed(d, feed, now):
     if d["store"]:
         fields.append({"name": "Store", "value": d["store"], "inline": True})
     fields.append({"name": "Thumbs", "value": f"{d['score']:+d}", "inline": True})
+    if extra:
+        fields += lego_fields(extra, _price(d["title"]))
     desc = d["desc"]
     if len(desc) > 300:
         desc = desc[:297].rsplit(" ", 1)[0] + "..."
@@ -79,7 +102,8 @@ def embed(d, feed, now):
         "description": desc,
         "color": int(str(feed.get("color", "0xF59E0B")), 16),
         "fields": fields,
-        "footer": {"text": "Community-voted deal via Slickdeals · prices change fast"},
+        "footer": {"text": "Community-voted deal via Slickdeals · prices change fast"
+                   + (" · set info: Brickset" if extra and extra.get("info") else "")},
         "timestamp": (d["when"] or now).isoformat(),
     }
     if d["image"]:
@@ -133,6 +157,23 @@ def main():
         hits = [d for d in found.values()
                 if f"{ch}:{d['id']}" not in state["posted"] and keep(d, feed, cutoff)]
         hits.sort(key=lambda d: -d["score"])
+        extra = {}
+        if feed.get("lego"):
+            from lego_info import enrich, save as save_lego
+            from apify_util import load_json as _lj
+            lcache = _lj("lego_cache.json", {})
+            kept = []
+            for d in hits[:feed.get("max_posts", 5) * 3]:
+                x = enrich(d["title"], _price(d["title"]), lcache)
+                # skip "deals" that aren't really below LEGO's own price
+                if x.get("off") is not None and x["off"] < feed.get("min_off_retail", 15):
+                    print(f"  [skip] {d['title'][:60]}: only {x['off']}% under retail")
+                    continue
+                extra[d["id"]] = x
+                kept.append(d)
+            hits = kept
+            if not args.dry_run:
+                save_lego(lcache)
         hits = hits[:feed.get("max_posts", 5)]
         print(f"[info] {ch}: {len(found)} deals read, {len(hits)} to post")
         sent = []
@@ -141,9 +182,9 @@ def main():
                if not args.dry_run else [[] for _ in hits])
         for d, users in zip(hits, who):
             if args.dry_run:
-                print("  WOULD POST:", d["score"], d["title"][:90])
+                print("  WOULD POST:", d["score"], d["title"][:90], extra.get(d["id"], ""))
                 continue
-            e = embed(d, feed, now)
+            e = embed(d, feed, now, extra.get(d["id"]))
             ok = (bot_post(feed["channel_id"], e, users=users) if feed.get("channel_id")
                   else post_webhook(hook, e, feed.get("username", "Aurix Deals"), users=users))
             if ok:

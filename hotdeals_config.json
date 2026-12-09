@@ -1,5 +1,5 @@
 {
- "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page. min_price = skip deals cheaper than this (dollars, read from the title). also_require = the title must ALSO contain one of these (e.g. Pokémon AND a card-product word). urls = extra RSS feeds read as-is. require_regex = the title must match this pattern. channel_id = post as the Aurix bot into this channel (no webhook needed).",
+ "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page. min_price = skip deals cheaper than this (dollars, read from the title). also_require = the title must ALSO contain one of these (e.g. Pokémon AND a card-product word). urls = extra RSS feeds read as-is. require_regex = the title must match this pattern. channel_id = post as the Aurix bot into this channel (no webhook needed). lego = add LEGO retail price, % off, pieces, retiring status (Brickset, needs BRICKSET_API_KEY) and eBay sealed resale; min_off_retail = skip LEGO deals less than this % under LEGO's retail price.",
  "feeds": [
   {
    "channel": "GPU",
@@ -265,7 +265,9 @@
    "min_thumbs": 0,
    "max_age_hours": 36,
    "max_posts": 5,
-   "min_price": 8
+   "min_price": 8,
+   "lego": true,
+   "min_off_retail": 15
   }
  ]
 }
