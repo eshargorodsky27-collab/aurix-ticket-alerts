@@ -1663,5 +1663,52 @@
     "735151|Normal": 79.14,
     "735297|Normal": 52.69,
     "735298|Normal": 299.99
+  },
+  "sealed": {
+    "delta reign": {
+      "Booster Box": 187.99,
+      "Bundle": 38.9,
+      "ETB": 77.88
+    },
+    "30th celebration": {
+      "ETB": 124.77,
+      "Bundle": 62.45
+    },
+    "pitch black": {
+      "Booster Box": 174.61,
+      "Bundle": 41.42,
+      "ETB": 78.06
+    },
+    "chaos rising": {
+      "Booster Box": 173.13,
+      "ETB": 72.6,
+      "Bundle": 38.72
+    },
+    "perfect order": {
+      "Booster Box": 172.64,
+      "Bundle": 35.12,
+      "ETB": 64.65
+    },
+    "ascended heroes": {
+      "ETB": 127.17,
+      "Bundle": 73.66
+    },
+    "phantasmal flames": {
+      "ETB": 151.76,
+      "Booster Box": 367.78,
+      "Bundle": 78.23
+    },
+    "mega evolution": {
+      "Booster Box": 271.21,
+      "Bundle": 63.77
+    },
+    "black bolt": {
+      "Bundle": 93.1,
+      "ETB": 154.79
+    },
+    "white flare": {
+      "ETB": 142.63,
+      "Bundle": 83.57
+    }
   }
 }
