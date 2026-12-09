@@ -414,11 +414,11 @@ def _ticket_events(c, cid, P):
     if not os.environ.get("APIFY_TOKEN"):
         print("[tickets] skipped: no SeatGeek key and no APIFY_TOKEN")
         return None
-    if time.time() - P.state.get("tickets_at", 0) < c.get("scrape_hours", 12) * 3600:
+    if time.time() - P.state.get("ticket_prices", {}).get("_at", {}).get("t", 0) < c.get("scrape_hours", 12) * 3600:
         print("[tickets] checked recently, next look later today")
         return None
     from apify_util import run_actor
-    P.state["tickets_at"] = int(time.time())
+    P.state.setdefault("ticket_prices", {})["_at"] = {"low": 0, "t": int(time.time())}
     for srch in c.get("searches", [{"query": "concert", "taxonomy": "concert"}, {"query": "nba", "taxonomy": "sports"}]):
         inp = {"mode": "search", "searchType": "events", "query": srch["query"], "sort": "score.desc",
                "dateFrom": NOW.date().isoformat(), "dateTo": (NOW.date() + timedelta(days=c.get("days_ahead", 120))).isoformat(),
@@ -497,7 +497,7 @@ def main():
             print(f"[error] {name}: {type(e).__name__}: {e}")
     cut = time.time() - 60 * 86400
     for feed, seen in state.items():
-        if feed != "ticket_prices":
+        if feed != "ticket_prices" and isinstance(seen, dict):
             for k in [k for k, v in seen.items() if isinstance(v, int) and v < cut]:
                 del seen[k]
     if not a.dry_run:
