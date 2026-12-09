@@ -83,6 +83,106 @@ def lego_fields(x, price):
     return f
 
 
+# ---- GPU deals: only cards that are actually a good price -------------------------------------
+GPU_MODELS = [  # (name, pattern, eBay must-words, eBay not-words); most specific first
+    ("RTX 5090", r"\b5090\b", ["5090"], []),
+    ("RTX 5080", r"\b5080\b", ["5080"], []),
+    ("RTX 5070 Ti", r"\b5070\s*ti\b", ["5070", "ti"], []),
+    ("RTX 5070", r"\b5070\b", ["5070"], ["ti"]),
+    ("RTX 5060 Ti", r"\b5060\s*ti\b", ["5060", "ti"], []),
+    ("RTX 5060", r"\b5060\b", ["5060"], ["ti"]),
+    ("RTX 5050", r"\b5050\b", ["5050"], []),
+    ("RX 9070 XT", r"\b9070\s*xt\b", ["9070", "xt"], []),
+    ("RX 9070 GRE", r"\b9070\s*gre\b", ["9070", "gre"], []),
+    ("RX 9070", r"\b9070\b", ["9070"], ["xt", "gre"]),
+    ("RX 9060 XT", r"\b9060\s*xt\b", ["9060", "xt"], []),
+    ("RX 9060", r"\b9060\b", ["9060"], ["xt"]),
+    ("Arc B580", r"\bb580\b", ["b580"], []),
+    ("Arc B570", r"\bb570\b", ["b570"], []),
+]
+GPU_TWO_SIZES = {"RTX 5060 Ti", "RX 9060 XT"}      # sold as 8GB and 16GB at very different prices
+GPU_NOT_A_CARD = re.compile(r"combo|motherboard|ryzen \d|core i\d|core ultra|power supply|\bpsu\b|riser|bracket|water ?block|"
+                            r"\bcable\b|enclosure|\begpu\b|\bdock\b|support stand|anti-sag|\bcase\b", re.I)
+GPU_OPENED = re.compile(r"refurb|open[- ]box|renewed|recertified|\bused\b|pre-?owned", re.I)
+NOT_PC = ["laptop", "notebook", "desktop", "pc", "prebuilt", "computer"]
+
+
+def gpu_model(title):
+    low = title.lower()
+    for name, pat, must, no in GPU_MODELS:
+        if re.search(pat, low):
+            if name in GPU_TWO_SIZES:
+                size = "16GB" if re.search(r"\b16\s*gb?\b", low) else "8GB"
+                return f"{name} {size}", must + [size.lower() + "|" + size.lower().replace("gb", " gb")], no
+            return name, must, no
+    return None, [], []
+
+
+def gpu_grade(hits, g, dry=False):
+    """Keep a GPU deal only when it is a single card at or under the going low price for that model,
+    or when it resells on eBay for a real profit. Returns ([deals kept], {deal id: extra fields})."""
+    from comps import ebay_comps
+    good_price = {k.lower(): v for k, v in g.get("good_price", {}).items()}
+    cands = []
+    for d in hits:
+        title, price = d["title"], _price(d["title"])
+        if not price or GPU_NOT_A_CARD.search(title):
+            print(f"  [skip] {title[:70]}: no price or not a bare card")
+            continue
+        model, must, no = gpu_model(title)
+        opened = bool(GPU_OPENED.search(title + " " + d["desc"][:200]))
+        if not model:
+            if d["score"] >= g.get("unknown_min_thumbs", 25):   # older card the community rates highly
+                cands.append((d, price, None, [], [], opened, None))
+            else:
+                print(f"  [skip] {title[:70]}: model not on the list")
+            continue
+        ceiling = good_price.get(model.lower())
+        if ceiling and opened:
+            ceiling *= g.get("opened_factor", 0.85)             # open-box / refurb has to be cheaper still
+        if ceiling and price > ceiling * g.get("lookup_within", 1.2):
+            print(f"  [skip] {title[:70]}: ${price:,.0f} is well over the ${ceiling:,.0f} good price for {model}")
+            continue
+        cands.append((d, price, model, must, no, opened, ceiling))
+    comps = {}
+    for cond in ("new", "used"):
+        group = [c for c in cands if c[2] and c[5] == (cond == "used")]
+        if group and not dry and g.get("ebay", True):
+            terms = sorted({c[2].lower() for c in group})
+            filt = {c[2].lower(): {"must": c[3], "not": c[4] + NOT_PC} for c in group}
+            got = ebay_comps(terms, condition=cond, max_results=g.get("comp_listings", 15),
+                             max_age_days=g.get("comp_days", 5), filters=filt)
+            comps.update({(t, cond): v for t, v in got.items()})
+    kept, extra = [], {}
+    for d, price, model, must, no, opened, ceiling in cands:
+        fields, good, flip = [], False, False
+        if model is None:
+            fields.append({"name": "Why it's here", "value": f"Older card, {d['score']:+d} community votes", "inline": False})
+            good = True
+        if ceiling and price <= ceiling:
+            good = True
+            fields.append({"name": "Good buy", "value": f"**${ceiling - price:,.0f} under** the ${ceiling:,.0f} good price for "
+                           f"{'an open-box ' if opened else 'a new '}{model}", "inline": False})
+        cp = comps.get((model.lower(), "used" if opened else "new")) if model else None
+        if cp and cp["count"] >= g.get("min_sales", 4):
+            net = cp["median"] * 0.8675 - g.get("ship", 15) - price
+            flip = net >= g.get("min_flip_profit", 60)
+            fields.append({"name": f"Sells {'used' if opened else 'new'} on eBay",
+                           "value": f"~${cp['median']:,.0f} ({cp['count']} recent sales) · "
+                                    f"{'+' if net >= 0 else '−'}${abs(net):,.0f} after fees + shipping", "inline": False})
+        if good or flip:
+            if flip:
+                fields.insert(0, {"name": "Flip", "value": "Resells for a profit at this price", "inline": True})
+            if opened:
+                fields.append({"name": "Condition", "value": "Open-box / refurbished", "inline": True})
+            kept.append(d)
+            extra[d["id"]] = {"fields": fields}
+        else:
+            print(f"  [skip] {d['title'][:70]}: ${price:,.0f} is not under the good price and no flip margin")
+    return kept, extra
+
+
+
 def embed(d, feed, now, extra=None):
     fields = []
     p = price_in(d["title"])
@@ -91,7 +191,9 @@ def embed(d, feed, now, extra=None):
     if d["store"]:
         fields.append({"name": "Store", "value": d["store"], "inline": True})
     fields.append({"name": "Thumbs", "value": f"{d['score']:+d}", "inline": True})
-    if extra:
+    if extra and extra.get("fields"):
+        fields += extra["fields"]
+    elif extra:
         fields += lego_fields(extra, _price(d["title"]))
     desc = d["desc"]
     if len(desc) > 300:
@@ -103,7 +205,8 @@ def embed(d, feed, now, extra=None):
         "color": int(str(feed.get("color", "0xF59E0B")), 16),
         "fields": fields,
         "footer": {"text": "Community-voted deal via Slickdeals · prices change fast"
-                   + (" · set info: Brickset" if extra and extra.get("info") else "")},
+                   + (" · set info: Brickset" if extra and extra.get("info") else "")
+                   + (" · only cards at a good price are posted" if feed.get("gpu") else "")},
         "timestamp": (d["when"] or now).isoformat(),
     }
     if d["image"]:
@@ -175,6 +278,8 @@ def main():
             hits = kept
             if not args.dry_run:
                 save_lego(lcache)
+        if feed.get("gpu"):
+            hits, extra = gpu_grade(hits[:feed["gpu"].get("max_checked", 25)], feed["gpu"], args.dry_run)
         hits = hits[:feed.get("max_posts", 5)]
         print(f"[info] {ch}: {len(found)} deals read, {len(hits)} to post")
         sent = []

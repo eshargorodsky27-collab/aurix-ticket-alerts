@@ -1,5 +1,5 @@
 {
- "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page. min_price = skip deals cheaper than this (dollars, read from the title). also_require = the title must ALSO contain one of these (e.g. Pokémon AND a card-product word). urls = extra RSS feeds read as-is. require_regex = the title must match this pattern. channel_id = post as the Aurix bot into this channel (no webhook needed). lego = add LEGO retail price, % off, pieces, retiring status (Brickset, needs BRICKSET_API_KEY) and eBay sealed resale; min_off_retail = skip LEGO deals less than this % under LEGO's retail price.",
+ "_help": "Free Slickdeals feeds per channel. channel X posts to secret X_WEBHOOK_URL. require = title must contain one of these words; exclude = skip if any appear; store = only this store; min_thumbs = community votes needed; frontpage = also read Slickdeals' front page. min_price = skip deals cheaper than this (dollars, read from the title). also_require = the title must ALSO contain one of these (e.g. Pokémon AND a card-product word). urls = extra RSS feeds read as-is. require_regex = the title must match this pattern. channel_id = post as the Aurix bot into this channel (no webhook needed). lego = add LEGO retail price, % off, pieces, retiring status (Brickset, needs BRICKSET_API_KEY) and eBay sealed resale; min_off_retail = skip LEGO deals less than this % under LEGO's retail price. gpu = grade GPU deals (see the gpu block's own _help).",
  "feeds": [
   {
    "channel": "GPU",
@@ -11,8 +11,10 @@
     "rtx 5080",
     "rtx 5070",
     "rtx 5060",
+    "rtx 5050",
     "rx 9070",
     "rx 9060",
+    "arc b580",
     "graphics card"
    ],
    "require": [
@@ -58,7 +60,38 @@
    ],
    "min_thumbs": 0,
    "max_age_hours": 72,
-   "max_posts": 5
+   "max_posts": 4,
+   "gpu": {
+    "_help": "A card is posted only if it is a single graphics card at or under good_price for its model (open-box/refurb must be 15% lower still), OR it resells on eBay for min_flip_profit or more after fees and shipping. good_price is the low end of what each model sells for new right now; edit as the market moves. Models not listed need unknown_min_thumbs votes.",
+    "good_price": {
+     "RTX 5090": 3000,
+     "RTX 5080": 1300,
+     "RTX 5070 Ti": 950,
+     "RTX 5070": 620,
+     "RTX 5060 Ti 16GB": 520,
+     "RTX 5060 Ti 8GB": 360,
+     "RTX 5060": 320,
+     "RTX 5050": 260,
+     "RX 9070 XT": 690,
+     "RX 9070": 590,
+     "RX 9070 GRE": 500,
+     "RX 9060 XT 16GB": 400,
+     "RX 9060 XT 8GB": 330,
+     "RX 9060": 280,
+     "Arc B580": 280,
+     "Arc B570": 240
+    },
+    "opened_factor": 0.85,
+    "lookup_within": 1.2,
+    "min_flip_profit": 60,
+    "min_sales": 4,
+    "ship": 15,
+    "unknown_min_thumbs": 25,
+    "comp_listings": 15,
+    "comp_days": 5,
+    "max_checked": 25,
+    "ebay": true
+   }
   },
   {
    "channel": "POKEMON",

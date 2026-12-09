@@ -99,14 +99,20 @@ def refresh_catalog(full_days=14, retiring_days=7, max_items=1500):
             print(f"[warn] LEGO.com retiring list: {e}")
     if now - cat.get("at", 0) > full_days * 86400:
         got = {}
-        for i in range(0, len(THEMES), 6):          # a few themes per run keeps each run short
-            if len(got) >= max_items:
+        fails = 0
+        for t in THEMES:                            # one theme per run: a bad page then costs one small run, not the batch
+            if len(got) >= max_items or fails >= 3:
                 break
-            urls = [{"url": f"https://www.lego.com/en-us/themes/{t}"} for t in THEMES[i:i + 6]]
             try:
-                got.update(_rows_to_sets(run_actor(LEGO_ACTOR, {"startUrls": urls, "maxItems": 300}, timeout=240)))
+                rows = run_actor(LEGO_ACTOR, {"startUrls": [{"url": f"https://www.lego.com/en-us/themes/{t}"}],
+                                              "maxItems": 120}, timeout=200)
+                got.update(_rows_to_sets(rows))
+                fails = 0
             except Exception as e:
-                print(f"[warn] LEGO.com catalog ({THEMES[i]}...): {e}")
+                fails += 1
+                print(f"[warn] LEGO.com catalog ({t}): {str(e)[:160]}")
+        if fails >= 3:
+            print("[warn] LEGO.com theme pages keep failing, keeping the catalog as it is")
         if got:
             for num, s in got.items():
                 s["retiring"] = bool(cat["sets"].get(num, {}).get("retiring"))
