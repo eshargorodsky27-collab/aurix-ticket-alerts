@@ -15,6 +15,7 @@ Usage:
   python3 deals.py            # normal run
   python3 deals.py --dry-run  # print what would be posted, post nothing
 """
+from apify_util import AVATAR
 import argparse
 import html
 import json
@@ -204,7 +205,7 @@ def post(url, embed, content=None, role_id=None, users=None):
     users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
     if users:
         content = " ".join(x for x in [content, " ".join(f"<@{u}>" for u in users)] if x)
-    body = {"username": "Aurix Price Errors", "embeds": [embed]}
+    body = {"username": "Aurix Price Errors", "avatar_url": AVATAR, "embeds": [embed]}
     if content:
         body["content"] = content
     body["allowed_mentions"] = {"parse": [], "roles": [role_id] if role_id else [], "users": users}

@@ -14,6 +14,7 @@ Usage:
   python3 alerts.py --dry-run       # print what would be posted
   python3 alerts.py --mock file.json --dry-run   # use a saved API response
 """
+from apify_util import AVATAR
 import argparse
 import json
 import os
@@ -233,7 +234,7 @@ def build_embed(ev, presale, score, reasons, kind, codes):
 
 
 def post_webhook(url, embeds, content=None, role_id=None):
-    payload = {"username": "Aurix Tickets", "embeds": embeds}
+    payload = {"username": "Aurix Tickets", "avatar_url": AVATAR, "embeds": embeds}
     if content:
         payload["content"] = content
     payload["allowed_mentions"] = {"roles": [role_id]} if role_id else {"parse": []}

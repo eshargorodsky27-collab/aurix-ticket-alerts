@@ -47,6 +47,10 @@ def pings_for(feed, items):
     return p if isinstance(p, list) and len(p) == len(items) else [[] for _ in items]
 
 
+# logo shown as the avatar on every webhook post (served from this public repo)
+AVATAR = "https://raw.githubusercontent.com/eshargorodsky27-collab/aurix-ticket-alerts/main/assets/aurix-icon.png"
+
+
 def post_webhook(url, embed, username, content=None, role_id=None, users=None):
     users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
     mentions = {"parse": []}
@@ -55,7 +59,7 @@ def post_webhook(url, embed, username, content=None, role_id=None, users=None):
     if users:
         mentions["users"] = users
         content = " ".join(x for x in [content, " ".join(f"<@{u}>" for u in users)] if x)
-    body = {"username": username, "embeds": [embed], "allowed_mentions": mentions}
+    body = {"username": username, "avatar_url": AVATAR, "embeds": [embed], "allowed_mentions": mentions}
     if content:
         body["content"] = content
     data = json.dumps(body).encode()
