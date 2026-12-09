@@ -10,6 +10,11 @@ on:
         description: "Post all guides again"
         type: boolean
         default: false
+      file:
+        description: "Which set to post"
+        type: choice
+        default: guides.json
+        options: [guides.json, getstarted.json]
 
 permissions:
   contents: write
@@ -25,12 +30,12 @@ jobs:
       - name: Post guides
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-        run: python3 post_guides.py ${{ inputs.channel }} ${{ inputs.repost && '--repost' || '' }}
+        run: python3 post_guides.py ${{ inputs.channel }} ${{ inputs.repost && '--repost' || '' }} --file ${{ inputs.file }}
       - name: Save state
         run: |
           git config user.name "aurix-bot"
           git config user.email "aurix-bot@users.noreply.github.com"
-          git add guides_state.json
+          git add guides_state.json getstarted_state.json 2>/dev/null || git add guides_state.json
           if ! git diff --cached --quiet; then
             git commit -m "guides posted [skip ci]"
             for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
