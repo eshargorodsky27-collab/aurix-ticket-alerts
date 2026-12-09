@@ -159,7 +159,8 @@ def main():
         hits.sort(key=lambda d: -d["score"])
         extra = {}
         if feed.get("lego"):
-            from lego_info import enrich, save as save_lego
+            from lego_info import enrich, key_ok, save as save_lego
+            key_ok()
             from apify_util import load_json as _lj
             lcache = _lj("lego_cache.json", {})
             kept = []

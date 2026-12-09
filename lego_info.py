@@ -32,6 +32,24 @@ def _get(url, timeout=20):
         return json.loads(r.read().decode())
 
 
+def key_ok():
+    """True if BRICKSET_API_KEY is accepted by Brickset (prints the reason if not)."""
+    key = os.environ.get("BRICKSET_API_KEY", "").strip()
+    if not key:
+        print("[info] BRICKSET_API_KEY not set")
+        return False
+    if key.startswith("http"):
+        print("[warn] BRICKSET_API_KEY looks like a URL (a Discord webhook?), not a Brickset API key")
+        return False
+    try:
+        d = _get("https://brickset.com/api/v3.asmx/checkKey?" + urllib.parse.urlencode({"apiKey": key}))
+        print(f"[info] Brickset key check: {d.get('status')} {d.get('message') or ''}")
+        return d.get("status") == "success"
+    except Exception as e:
+        print(f"[warn] Brickset key check failed: {e}")
+        return False
+
+
 def lookup(num, cache=None):
     """{name, theme, year, pieces, msrp, exit, status, image} for a set, or None."""
     key = os.environ.get("BRICKSET_API_KEY")
@@ -45,6 +63,9 @@ def lookup(num, cache=None):
     try:
         q = urllib.parse.urlencode({"apiKey": key, "userHash": "", "params": json.dumps({"setNumber": f"{num}-1"})})
         d = _get(f"{API}?{q}")
+        if d.get("status") != "success":
+            print(f"[warn] Brickset said: {d.get('status')} {str(d.get('message'))[:120]} (check BRICKSET_API_KEY)")
+            return None  # bad key or limit: don't cache, try again next run
         s = (d.get("sets") or [None])[0]
         if s:
             us = (s.get("LEGOCom") or {}).get("US") or {}
