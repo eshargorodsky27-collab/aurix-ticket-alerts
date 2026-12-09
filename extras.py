@@ -361,7 +361,7 @@ def run_ebay(cfg, P):
     H = {"Authorization": "Bearer " + tok, "X-EBAY-C-MARKETPLACE-ID": "EBAY_US"}
     api = "https://api.ebay.com/buy/browse/v1/item_summary/search?"
     total = lambda i: float(i["price"]["value"]) + float(((i.get("shippingOptions") or [{}])[0].get("shippingCost") or {}).get("value") or 0)
-    n = 0
+    n = lookups = 0
     for s in c["searches"]:
         cond = "conditionIds:{%s}" % (s.get("conditions") or ("1000" if s.get("new") else "3000"))   # 2750 = graded card, 4000 = raw card
         flt = f"buyingOptions:{{FIXED_PRICE}},{cond},price:[{s['min']}..{s['max']}],priceCurrency:USD,itemLocationCountry:US"
@@ -378,19 +378,37 @@ def run_ebay(cfg, P):
             continue
         prices = sorted(total(i) for i in market)
         med = prices[len(prices) // 4]          # the cheap end of what complete, working ones are listed at
+        sold = None
         for i in fresh:
             t = total(i)
             if n >= c.get("max_posts", 6) or P.seen("ebay", i["itemId"]) or t > med * c.get("max_ratio", 0.65):
                 continue
             if int((i.get("seller") or {}).get("feedbackScore") or 0) < c.get("min_feedback", 20):
                 continue  # brand-new sellers with too-good prices are usually scams
+            if sold is None:                      # first candidate for this search: pull what it actually SELLS for
+                sold = {}
+                if lookups < c.get("sold_lookups", 6) and os.environ.get("APIFY_TOKEN") and not P.dry:
+                    lookups += 1
+                    from comps import ebay_comps
+                    plain = (c.get("card_sold_not", []) if s.get("card") or s.get("conditions") == "2750" else c.get("sold_not", []))
+                    try:
+                        sold = ebay_comps([s["q"]], condition="any" if s.get("conditions") else ("new" if s.get("new") else "used"),
+                                          max_results=c.get("sold_listings", 20), max_age_days=c.get("sold_days", 4),
+                                          filters={s["q"]: {"must": must, "not": plain}}).get(s["q"]) or {}
+                    except Exception as e:
+                        print(f"[warn] ebay sold comps {s['q']}: {str(e)[:120]}")
+            if not sold or sold.get("count", 0) < c.get("min_sales", 5) or t > sold["median"] * c.get("sold_ratio", 0.8):
+                if sold:
+                    print(f"  [skip] {i['title'][:60]}: ${t:,.0f} vs sold ${sold.get('median', 0):,.0f} ({sold.get('count', 0)} sales)")
+                continue                          # never post on asking prices alone
+            med = sold["median"]
             emb = {"title": "🔎 " + i["title"][:240], "url": i["itemWebUrl"], "color": 0xE53238,
-                   "description": f"**${t:,.2f}** shipped · the cheaper ones are listed around **${med:,.0f}** ({(1 - t / med) * 100:.0f}% under)\n"
+                   "description": f"**${t:,.2f}** shipped · recent ones **sold for about ${med:,.0f}** ({(1 - t / med) * 100:.0f}% under)\n"
                                   f"[Open on eBay]({i['itemWebUrl']})",
                    "fields": [{"name": "Condition", "value": i.get("condition") or "?", "inline": True},
                               {"name": "Seller", "value": f"{i['seller'].get('username')} ({i['seller'].get('feedbackScore')}, {i['seller'].get('feedbackPercentage')}%)", "inline": True},
-                              {"name": "Compared with", "value": f"{len(market)} live listings of *{s['q']}*", "inline": True}],
-                   "footer": {"text": "Compared with current asking prices, not sold prices. Run /price to confirm, and check photos and seller before buying."}}
+                              {"name": "Compared with", "value": f"{sold['count']} recent sales of *{s['q']}*", "inline": True}],
+                   "footer": {"text": "Compared with recent sold prices. Check photos, exact version and seller before buying."}}
             if (i.get("image") or {}).get("imageUrl"):
                 emb["thumbnail"] = {"url": i["image"]["imageUrl"]}
             if P.post("ebay", i["itemId"], c["channel_id"], emb):
