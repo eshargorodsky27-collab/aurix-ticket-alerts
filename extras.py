@@ -130,19 +130,35 @@ def run_class(cfg, P):
 
 
 # ---------------------------------------------------------------- government surplus
+BROKEN = re.compile(r"inoperable|not (?:working|operational|functional)|non[- ]?(?:working|operational|functional)|for parts|parts only|"
+                    r"salvage|scrap|damaged|broken|cracked|missing|as[- ]is condition unknown|condition (?:is )?unknown|untested|"
+                    r"not tested|unable to test|could not be tested|no power|does not power|repairs? (?:needed|required)|needs repair|"
+                    r"water damage|bios lock|locked|no hard drive|hard drives? (?:have been )?removed|no charger|no battery", re.I)
+MULTI = re.compile(r"\blots?\b|\bvarious\b|\bassorted\b|\bmisc|\bmixed\b|\bpallets?\b|\bqty\b|\bquantity\b|\b(?:[2-9]|\d{2,})\s*(?:ea|each|units?|pcs|pieces)\b|"
+                   r"\((?:[2-9]|\d{2,})\)|\b(?:two|three|four|five|six|seven|eight|nine|ten)\b", re.I)
+NEWISH = re.compile(r"\bnew in (?:the )?box\b|\bnib\b|\bunused\b|\bfactory sealed\b|\bbrand new\b|\bunopened\b", re.I)
+
+
 def run_gov(cfg, P):
+    """Only lots that name ONE exact model, in working order, where real eBay sold prices for the
+    same condition leave clear profit at the current bid. Anything vague, broken, untested or
+    multi-item is skipped: no post beats a bad post."""
+    from comps import ebay_comps
     c = cfg["gov"]
     key = os.environ.get("DATA_GOV_API_KEY") or "DEMO_KEY"
     rows = get_json(f"https://api.gsa.gov/assets/gsaauctions/v2/auctions?api_key={key}&format=JSON", timeout=90).get("Results", [])
-    want = re.compile("|".join(c["keywords"]), re.I)
-    skip = re.compile("|".join(c["exclude"]), re.I)
-    n = 0
+    models = [(re.compile(m["match"], re.I), m) for m in c["models"]]
+    cands = []
     for r in rows:
         name = (r.get("itemName") or "").strip()
+        info = clean(r.get("lotInfo"), 3000)
         lot = f"{r.get('saleNo')}-{r.get('lotNo')}"
-        if n >= c.get("max_posts", 6) or P.seen("gov", lot) or r.get("auctionStatus") != "Active":
+        if P.seen("gov", lot) or r.get("auctionStatus") != "Active":
             continue
-        if not want.search(name) or skip.search(name):
+        hit = next(((rx.search(name), m) for rx, m in models if rx.search(name)), None)
+        if not hit or MULTI.search(name) or BROKEN.search(name) or BROKEN.search(info):
+            continue
+        if MULTI.search(info[:400]):   # the description opens by saying it's several items
             continue
         try:
             end = datetime.strptime(r["aucEndDt"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
@@ -151,22 +167,54 @@ def run_gov(cfg, P):
         days = (end - NOW).days + 1
         if not 0 <= days <= c.get("ends_within_days", 5):
             continue
-        bid = r.get("highBidAmount")
-        if bid and bid > c.get("max_bid", 1500):
+        m, spec = hit
+        q = re.sub(r"\s+", " ", m.group(1 if m.groups() else 0)).strip().lower()
+        if len(re.findall(r"\d", q)) < spec.get("min_digits", 1):
+            continue                    # no model number in the title: can't price it honestly
+        cond = "new" if NEWISH.search(name + " " + info) else "used"
+        cands.append({"r": r, "lot": lot, "name": name, "info": info, "q": q, "cond": cond, "end": end, "days": days, "spec": spec})
+    cands = cands[: c.get("max_lookups", 8)]
+    print(f"[gov] {len(rows)} active lots, {len(cands)} name one exact working item")
+    n = 0
+    for cond in ("used", "new"):
+        group = [x for x in cands if x["cond"] == cond]
+        if not group:
             continue
-        where = ", ".join(x for x in [(r.get("propertyCity") or "").strip(), (r.get("propertyState") or "").strip()] if x)
-        emb = {"title": "🏛️ " + name[:240], "url": r.get("itemDescURL"), "color": 0x0EA5E9,
-               "description": clean(r.get("lotInfo"), 350) + f"\n\n[View the lot and bid]({r.get('itemDescURL')})",
-               "fields": [{"name": "Current bid", "value": f"${bid:,.0f}" if bid else "No bids yet", "inline": True},
-                          {"name": "Ends", "value": end.strftime("%b %d") + f" ({days}d)", "inline": True},
-                          {"name": "Pickup", "value": where or "See listing", "inline": True},
-                          {"name": "Seller", "value": (r.get("agencyName") or "US Government")[:80], "inline": True}],
-               "footer": {"text": "GSA Auctions · free to register · most lots are pickup only, check before you bid"}}
-        if r.get("imageURL"):
-            emb["thumbnail"] = {"url": r["imageURL"]}
-        if P.post("gov", lot, c["channel_id"], emb):
-            n += 1
-    print(f"[gov] {len(rows)} active lots, posted {n}")
+        flt = {x["q"]: {"must": x["q"].split()} for x in group}
+        comps = ebay_comps([x["q"] for x in group], condition=cond, max_results=c.get("comp_listings", 12),
+                           filters=flt, max_age_days=c.get("comp_cache_days", 7))
+        for x in group:
+            cp = comps.get(x["q"])
+            if not cp or cp["count"] < c.get("min_sales", 5):
+                print(f"[gov] skip {x['name'][:50]}: not enough matching eBay {cond} sales")
+                continue
+            r, value = x["r"], cp["p25"]            # lower quartile: conservative on purpose
+            bid = float(r.get("highBidAmount") or 0)
+            ship = x["spec"].get("ship", 25)
+            max_bid = value * 0.87 - ship - c.get("min_profit", 75)
+            profit = value * 0.87 - ship - bid
+            if max_bid <= 0 or bid > max_bid or (bid and bid > value * c.get("max_ratio", 0.5)):
+                print(f"[gov] skip {x['name'][:50]}: bid ${bid:,.0f} vs eBay ${value:,.0f}, no room")
+                continue
+            where = ", ".join(v for v in [(r.get("propertyCity") or "").strip(), (r.get("propertyState") or "").strip()] if v)
+            sold_url = ("https://www.ebay.com/sch/i.html?LH_Sold=1&LH_Complete=1&LH_ItemCondition="
+                        + ("1000" if cond == "new" else "3000") + "&_nkw=" + urllib.parse.quote(x["q"]))
+            emb = {"title": "🏛️ " + x["name"][:240], "url": r.get("itemDescURL"), "color": 0x0EA5E9,
+                   "description": f"**{'No bids yet' if not bid else f'Current bid ${bid:,.0f}'}** · ends {x['end'].strftime('%b %d')} ({x['days']}d)\n"
+                                  f"📊 {cp['count']} {cond} eBay sales of *{x['q']}* (30 days): median **${cp['median']:,.0f}**, "
+                                  f"most between ${cp['p25']:,.0f} and ${cp['p75']:,.0f}\n"
+                                  f"💰 Stay under **${max_bid:,.0f}** to keep ~${c.get('min_profit', 75)}+ profit after 13% eBay fees and ~${ship} shipping"
+                                  + (f" (at today's bid: ~${profit:,.0f})" if bid else "")
+                                  + f"\n\n{x['info'][:260]}\n\n[View the lot and bid]({r.get('itemDescURL')}) · [eBay {cond} sales]({sold_url})",
+                   "fields": [{"name": "Condition", "value": "New / unused (per listing)" if cond == "new" else "Used, listed as working", "inline": True},
+                              {"name": "Pickup", "value": where or "See listing", "inline": True},
+                              {"name": "Seller", "value": (r.get("agencyName") or "US Government")[:80], "inline": True}],
+                   "footer": {"text": "GSA Auctions · bids usually rise near the end · most lots are pickup only · read the full listing before bidding"}}
+            if r.get("imageURL"):
+                emb["thumbnail"] = {"url": r["imageURL"]}
+            if n < c.get("max_posts", 4) and P.post("gov", x["lot"], c["channel_id"], emb):
+                n += 1
+    print(f"[gov] posted {n}")
 
 
 # ---------------------------------------------------------------- Pokemon price movers

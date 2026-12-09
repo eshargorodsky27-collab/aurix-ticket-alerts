@@ -23,63 +23,95 @@
   },
   "gov": {
     "channel_id": "1580083660080681050",
-    "max_posts": 6,
+    "max_posts": 4,
     "ends_within_days": 5,
-    "max_bid": 1500,
-    "keywords": [
-      "laptop",
-      "macbook",
-      "ipad",
-      "iphone",
-      "camera",
-      "lens",
-      "drone",
-      "dewalt",
-      "milwaukee",
-      "makita",
-      "snap-on",
-      "generator",
-      "welder",
-      "chainsaw",
-      "mower",
-      "tool",
-      "gaming",
-      "playstation",
-      "xbox",
-      "bicycle",
-      "e-bike",
-      "golf cart",
-      "atv",
-      "jewelry",
-      "watch",
-      "coin",
-      "guitar",
-      "speaker",
-      "printer 3d"
-    ],
-    "exclude": [
-      "scrap",
-      "aircraft",
-      "ballast",
-      "furniture",
-      "cabinet",
-      "desk",
-      "chair",
-      "medical",
-      "x-ray",
-      "dental",
-      "refrigerat",
-      "freezer",
-      "vehicle parts",
-      "tire",
-      "printer tray",
-      "toner",
-      "office",
-      "pallet of books",
-      "hazmat",
-      "monitors",
-      "printers",
-      "accessories"
+    "max_lookups": 8,
+    "min_sales": 5,
+    "min_profit": 75,
+    "max_ratio": 0.5,
+    "comp_listings": 12,
+    "comp_cache_days": 7,
+    "models": [
+      {
+        "match": "(macbook (?:pro|air)[\\w\\s\\\"-]{0,14}?(?:m[1-4]|20[12]\\d|a\\d{4}))",
+        "ship": 25
+      },
+      {
+        "match": "(ipad(?: pro| air| mini)?[\\w\\s-]{0,12}?(?:\\d+(?:th|rd|nd)? gen\\w*|a\\d{4}|m[1-4]))",
+        "ship": 15
+      },
+      {
+        "match": "(iphone (?:1[1-7]|se)(?: pro(?: max)?| plus| mini)?)",
+        "ship": 10
+      },
+      {
+        "match": "(surface (?:pro|laptop|book) ?\\d+)",
+        "ship": 20
+      },
+      {
+        "match": "((?:dell )?latitude \\d{4})",
+        "ship": 25,
+        "min_digits": 4
+      },
+      {
+        "match": "((?:lenovo )?thinkpad [a-z]\\d{2,3}\\w*(?: gen ?\\d)?)",
+        "ship": 25,
+        "min_digits": 2
+      },
+      {
+        "match": "((?:hp )?elitebook \\d{3,4}\\s?g\\d+)",
+        "ship": 25,
+        "min_digits": 3
+      },
+      {
+        "match": "(canon eos [\\w-]*\\d[\\w-]*(?: mark [iv]+)?)",
+        "ship": 20
+      },
+      {
+        "match": "(nikon [dz]\\d{1,4}\\w*)",
+        "ship": 20
+      },
+      {
+        "match": "(sony (?:alpha )?a\\d{4}\\w*|sony a7\\w*(?: [iv]+)?)",
+        "ship": 20
+      },
+      {
+        "match": "(dji (?:mavic|mini|air|phantom|matrice|inspire)[\\w\\s]{0,10}?\\d\\w*)",
+        "ship": 25
+      },
+      {
+        "match": "(gopro hero ?\\d+\\w*)",
+        "ship": 10
+      },
+      {
+        "match": "(honda eu\\d{4}\\w*)",
+        "ship": 90,
+        "min_digits": 4
+      },
+      {
+        "match": "(playstation 5|ps5|xbox series [xs]|nintendo switch oled)",
+        "ship": 25,
+        "min_digits": 0
+      },
+      {
+        "match": "(garmin [\\w-]*\\d{2,4}\\w*)",
+        "ship": 12,
+        "min_digits": 2
+      },
+      {
+        "match": "(fluke \\d{2,4}\\w*)",
+        "ship": 15,
+        "min_digits": 2
+      },
+      {
+        "match": "(trimble [\\w-]*\\d{1,4}\\w*)",
+        "ship": 30
+      },
+      {
+        "match": "(stihl (?:ms|fs|br|ts) ?\\d{2,4}\\w*)",
+        "ship": 45,
+        "min_digits": 2
+      }
     ]
   },
   "tcg": {
