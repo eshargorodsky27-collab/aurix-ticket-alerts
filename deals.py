@@ -202,6 +202,7 @@ def build_embed(d, now):
 
 
 def post(url, embed, content=None, role_id=None, users=None):
+    asked = users
     users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
     if users:
         content = " ".join(x for x in [content, " ".join(f"<@{u}>" for u in users)] if x)
@@ -215,6 +216,10 @@ def post(url, embed, content=None, role_id=None, users=None):
             "Content-Type": "application/json", "User-Agent": UA})
         try:
             urllib.request.urlopen(req, timeout=20)
+            from apify_util import send_dms
+            send_dms(asked, embed)
+            from apify_util import worker_call
+            worker_call("/preview", {"embed": embed, "source": "price-errors"}, timeout=15)
             return True
         except urllib.error.HTTPError as e:
             if e.code == 429:

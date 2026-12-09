@@ -83,11 +83,23 @@ const PRICE_CMD = {
       choices: [{ name: "Any", value: "any" }, { name: "New", value: "new" }, { name: "Used", value: "used" }] },
   ],
 };
+const FLIP_CMD = {
+  name: "flip",
+  description: "Is it worth flipping? Real eBay sold prices, fees, shipping and your profit",
+  dm_permission: false,
+  options: [
+    { type: 3, name: "item", description: "Exact model, e.g. ps5 slim disc, rtx 4070 super, dyson v15", required: true, max_length: 80 },
+    { type: 10, name: "price", description: "What they're asking (USD)", required: true, min_value: 1, max_value: 50000 },
+    { type: 3, name: "condition", description: "Condition of the one you'd buy (default used)", required: false,
+      choices: [{ name: "Used", value: "used" }, { name: "New / sealed", value: "new" }] },
+    { type: 10, name: "shipping", description: "Your shipping cost if you sell on eBay (default: estimated)", required: false, min_value: 0, max_value: 500 },
+  ],
+};
 const PRICE_ACTOR = "caffein.dev~ebay-sold-listings";
 const PRICE_PER_DAY = 8;          // lookups per member per day (each costs ~$0.06)
 const RECAP_CHANNEL = "1579181490657300510"; // #wins
 
-const COMMANDS = [ALERT_CMD, PRICE_CMD, {
+const COMMANDS = [ALERT_CMD, PRICE_CMD, FLIP_CMD, {
   name: "stock",
   description: "Check which stores near you have a product on the shelf",
   options: [
@@ -248,7 +260,8 @@ async function finishLookup(url, request, env) {
 async function startPrice(interaction, env, origin) {
   const opts = Object.fromEntries((interaction.data.options || []).map((o) => [o.name, o.value]));
   const q = String(opts.item || "").trim().slice(0, 80);
-  const cond = ["new", "used"].includes(opts.condition) ? opts.condition : "any";
+  const flip = interaction.data.name === "flip";
+  const cond = ["new", "used"].includes(opts.condition) ? opts.condition : flip ? "used" : "any";
   const user = interaction.member?.user || interaction.user;
   if (!(await isAllowed(interaction, env)))
     return editReply(env, interaction.token, { content: "🔒 `/price` is for **Premium** members. Grab Premium in #join-premium." });
@@ -263,6 +276,10 @@ async function startPrice(interaction, env, origin) {
   cb.searchParams.set("t", interaction.token);
   cb.searchParams.set("q", q);
   cb.searchParams.set("c", cond);
+  if (flip) {
+    cb.searchParams.set("a", String(Number(opts.price)));
+    if (opts.shipping != null) cb.searchParams.set("s", String(Number(opts.shipping)));
+  }
   cb.searchParams.set("k", await callbackKey(env));
   const hooks = btoa(JSON.stringify([{
     eventTypes: ["ACTOR.RUN.SUCCEEDED", "ACTOR.RUN.FAILED", "ACTOR.RUN.TIMED_OUT", "ACTOR.RUN.ABORTED"],
@@ -276,7 +293,9 @@ async function startPrice(interaction, env, origin) {
   if (!r.ok) return editReply(env, interaction.token, { content: r.status === 403 || r.status === 402
     ? "💤 Price checks are paused: the bot's monthly data budget is used up. They'll be back when it resets."
     : `Couldn't start the price check right now (${r.status}). Try again in a minute.` });
-  await editReply(env, interaction.token, { content: `💵 Checking what **${q}** actually sold for on eBay (last 30 days)… about 20–40 seconds.` });
+  await editReply(env, interaction.token, { content: flip
+    ? `🧮 Checking if **${q}** at **$${Number(opts.price)}** is worth flipping (real ${cond} eBay sales, last 30 days)… about 20–40 seconds.`
+    : `💵 Checking what **${q}** actually sold for on eBay (last 30 days)… about 20–40 seconds.` });
 }
 
 const usd = (n) => n == null || isNaN(n) ? "?" : `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: Number(n) < 100 ? 2 : 0 })}`;
@@ -305,6 +324,7 @@ async function finishPrice(url, request, env) {
     await editReply(env, token, { content: `No eBay sales found for **${q}** in the last 30 days. Try fewer or different words.` });
     return new Response("ok");
   }
+  if (p.get("a")) return finishFlip(env, token, q, cond, Number(p.get("a")), p.get("s"), sold);
   const prices = sold.map((r) => Number(r.soldPrice)).sort((a, b) => a - b);
   const med = stats.median ?? prices[Math.floor(prices.length / 2)];
   const p25 = prices[Math.floor(prices.length * 0.25)];
@@ -333,6 +353,55 @@ async function finishPrice(url, request, env) {
       footer: { text: "Last 30 days of eBay sales · Best Offer sales left out (eBay hides their real price) · excludes shipping" },
     }],
   });
+  return new Response("ok");
+}
+
+// /flip: profit on one specific listing, priced only against sales in the same condition
+function shipGuess(q) {
+  const s = q.toLowerCase();
+  if (/traeger|grill|snow ?blower|mower|cooler|yeti tundra|tv\b|monitor|desk|chair/.test(s)) return 60;
+  if (/console|ps5|playstation|xbox|vitamix|kitchenaid|mixer|dyson|vacuum|combo kit|drill|saw|gpu|rtx|rx \d|graphics card|laptop|macbook/.test(s)) return 22;
+  if (/driver|golf|lego|switch|steam deck|quest|headphones|airpods/.test(s)) return 15;
+  if (/card|etb|booster|pokemon|sneaker|jordan|dunk|yeezy/.test(s)) return 12;
+  return 15;
+}
+async function finishFlip(env, token, q, cond, ask, shipParam, sold) {
+  const isNew = (r) => /^(new|brand new|new with|new other|new \()/i.test(String(r.condition || "")) || /\b(sealed|bnib|brand new|new in box)\b/i.test(r.title || "");
+  const same = sold.filter((r) => (cond === "new" ? isNew(r) : !isNew(r)));
+  if (same.length < 3) {
+    await editReply(env, token, { content: `Only ${same.length} ${cond} eBay sale${same.length === 1 ? "" : "s"} of **${q}** in the last 30 days, not enough to price it fairly. Try the exact model name, or check with \`/price\`.` });
+    return new Response("ok");
+  }
+  const pr = same.map((r) => r.soldPrice).sort((a, b) => a - b);
+  const cut = pr.length >= 8 ? Math.floor(pr.length * 0.1) : 0; // drop odd outliers
+  const t = pr.slice(cut, pr.length - cut);
+  const med = t[Math.floor(t.length / 2)], low = t[Math.floor(t.length * 0.25)], high = t[Math.min(t.length - 1, Math.floor(t.length * 0.75))];
+  const ship = shipParam != null && shipParam !== "" ? Number(shipParam) : shipGuess(q);
+  const FEE = 0.1325; // eBay final value fee incl. payment processing, most categories
+  const net = (sale) => sale * (1 - FEE) - ship;
+  const profit = net(med) - ask, quick = net(low) - ask;
+  const roi = profit / ask * 100;
+  const maxBuy = Math.floor(net(med) - 40);
+  const verdict = profit >= 40 && quick > 0 ? ["✅ Good flip", 0x22c55e] : profit > 0 ? ["🟡 Thin margin", 0xeab308] : ["❌ Pass", 0xef4444];
+  const perDay = same.length / 30;
+  const lines = [
+    `**${verdict[0]}**: about **${usd(profit)} profit** (${roi.toFixed(0)}% return) if it sells at the typical price.`,
+    "",
+    `Asking: **${usd(ask)}** · Typical ${cond} sale: **${usd(med)}** (most between ${usd(low)} and ${usd(high)})`,
+    `eBay fees ~13.25%: −${usd(med * FEE)} · Shipping: −${usd(ship)}${shipParam == null || shipParam === "" ? " (estimate)" : ""}`,
+    `You'd net **${usd(net(med))}** → profit **${usd(profit)}** · quick sale at ${usd(low)}: ${usd(quick)}`,
+    `Most you should pay for $40+ profit: **${maxBuy > 0 ? usd(maxBuy) : "not worth it at any price"}**`,
+    `Demand: ${same.length} ${cond} sales in 30 days (${perDay >= 1 ? `~${perDay.toFixed(1)} a day` : `about ${Math.round(perDay * 7 * 10) / 10} a week`})`,
+    "", "**Recent sales**",
+    ...same.slice(0, 4).map((r) => `• [${usd(r.soldPrice)}](${r.url}) · ${String(r.title || "").slice(0, 55)}${r.soldDate ? ` · ${String(r.soldDate).slice(0, 10)}` : ""}`),
+  ];
+  await editReply(env, token, { content: "", embeds: [{
+    title: `🧮 Flip check: ${q} at ${usd(ask)}`.slice(0, 250),
+    url: `https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(q)}&LH_Sold=1&LH_Complete=1&LH_ItemCondition=${cond === "new" ? 1000 : 3000}`,
+    description: lines.join("\n").slice(0, 4000), color: verdict[1],
+    thumbnail: same[0].thumbnailUrl ? { url: same[0].thumbnailUrl } : undefined,
+    footer: { text: "Only same-condition eBay sales · Best Offer sales left out · test it in person and make sure it isn't stolen" },
+  }] });
   return new Response("ok");
 }
 
@@ -800,6 +869,8 @@ const WANTS = [
   { value: "amazon", group: "online", label: "Amazon deals", desc: "Only deals matching your Amazon keywords", emoji: "🛒" },
   { value: "gpu", group: "online", label: "GPU deals online", desc: "Graphics card deals online", emoji: "💻" },
   { value: "sneakers", group: "online", label: "Sneaker drops + deals", desc: "Hyped releases with resale value + sneaker deals", emoji: "👟" },
+  { value: "lego", group: "online", label: "LEGO deals", desc: "LEGO sets on sale online (great for flipping retired sets)", emoji: "🧱" },
+  { value: "freebies", group: "online", label: "Freebies", desc: "Free samples and $0 deals", emoji: "🎁" },
   { value: "flights", group: "online", label: "Flight deals", desc: "Cheap fares from your home airports", emoji: "✈️" },
 ];
 const WANT_GROUPS = [
@@ -832,7 +903,7 @@ function wantPicker(p, note = "") {
   ].filter(Boolean).join("\n");
   return { content, components: rows };
 }
-const PING_FEEDS = new Set(["flights", "amazon", "clearance", "restocks", "pokemon", "gpu", "sneakers", "errors"]);
+const PING_FEEDS = new Set(["flights", "amazon", "clearance", "restocks", "pokemon", "gpu", "sneakers", "errors", "freebies", "lego"]);
 const VOCAB = ("dewalt milwaukee ryobi makita bosch craftsman ridgid husky kobalt stanley yeti weber traeger blackstone grill grills " +
   "christmas halloween lights tools drill impact saw mower trimmer blower snowblower generator compressor vacuum dyson shark roomba " +
   "kitchenaid ninja instant keurig nespresso vitamix airpods iphone ipad macbook apple watch samsung galaxy pixel sony bose beats " +
@@ -934,7 +1005,7 @@ async function applyProfile(env, uid, p) {
   const per = {
     clearance: { ...loc, kw: p.kw?.clearance || [], pct: p.pct, max: p.max },
     restocks: { ...loc, kw: p.kw?.restocks || [] },
-    pokemon: { ...loc }, gpu: {}, sneakers: {}, errors: {},
+    pokemon: { ...loc }, gpu: {}, sneakers: {}, errors: {}, freebies: {}, lego: {},
     amazon: { kw: p.kw?.amazon || [], pct: p.pct, max: p.max },
     flights: { airports: p.airports || [], dest: p.dest || [], max: p.flightMax },
   };
@@ -962,6 +1033,9 @@ function profileSummary(p) {
   if ((p.want || []).includes("flights") && !(p.airports || []).length) warn.push("add your ✈️ airports");
   if ((p.want || []).includes("restocks") && !(p.kw?.restocks || []).length) warn.push("add 🔎 restock keywords");
   if (warn.length) lines.push(`⚠️ To finish: ${warn.join("; ")}`);
+  const dl = DELIV.find((o) => o.value === (p.deliv || "ping"));
+  const qt = QUIET.find((o) => o.value === (p.quiet || "off"));
+  lines.push(`${dl.emoji} ${dl.label}${p.quiet && p.quiet !== "off" ? ` · 🌙 quiet ${qt.label}` : ""}`);
   lines.push(p.paused ? "⏸ All pings **paused**" : "🔔 Pings **on**");
   return lines.join("\n");
 }
@@ -972,7 +1046,8 @@ function settingsPanel() {
       "", "**1. 📍 Location**: your ZIP and how far you'll drive (local flips, clearance, restocks, Pokémon, `/stock`)",
       "**2. 🔔 What to ping me for**: pick the channels and categories you care about",
       "**3. 🔎 Keywords & limits**: what you shop for, min % off, min flip profit",
-      "**4. ✈️ Flights**: home airports and where you want to go", "",
+      "**4. ✈️ Flights**: home airports and where you want to go",
+      "**5. 📬 Pings or DMs**: get deals by DM instead, and set quiet hours so nothing buzzes at night", "",
       "Typos are fine: `dewlat`, `pokemn`, `newark` and `7722` all get fixed for you.",
       "Only you can see your settings. **⏸ Pause** stops all pings without losing anything.",
     ].join("\n") }],
@@ -984,6 +1059,7 @@ function settingsPanel() {
         { type: 2, style: 1, custom_id: "set:fly", label: "Flights", emoji: { name: "✈️" } },
       ] },
       { type: 1, components: [
+        { type: 2, style: 1, custom_id: "set:deliv", label: "Pings or DMs", emoji: { name: "📬" } },
         { type: 2, style: 2, custom_id: "set:me", label: "My settings", emoji: { name: "📋" } },
         { type: 2, style: 2, custom_id: "set:pause", label: "Pause / resume", emoji: { name: "⏸️" } },
         { type: 2, style: 3, custom_id: "pf:clearance:stock", label: "Check stock near me", emoji: { name: "📦" } },
@@ -1061,6 +1137,14 @@ async function handleSettings(interaction, env) {
     return done(fixes);
   }
   if (interaction.type === 3 && action === "me") return eph(profileSummary(p));
+  if (interaction.type === 3 && action === "deliv") return eph("", delivPicker(p));
+  if (interaction.type === 3 && (action === "delivsave" || action === "quietsave")) {
+    const v = String(interaction.data.values?.[0] || "");
+    if (action === "delivsave" && DELIV.some((o) => o.value === v)) p.deliv = v;
+    if (action === "quietsave" && QUIET.some((o) => o.value === v)) p.quiet = v;
+    await applyProfile(env, uid, p);
+    return json({ type: 7, data: delivPicker(p, "✅ Saved.") });
+  }
   if (interaction.type === 3 && action === "pause") { p.paused = !p.paused; await applyProfile(env, uid, p); return eph(p.paused ? "⏸ All pings paused. Tap again to resume." : "🔔 Pings resumed."); }
   if (interaction.type === 3 && action === "reset") {
     const blank = { want: [], kw: {}, airports: [], dest: [], paused: false };
@@ -1089,6 +1173,165 @@ function dueWorkflows(d) {
   if (q === 0 && h === 15 && (dow === 1 || dow === 4)) runs.push(["flip.yml", {}]);         // Mon + Thu
   if (q === 0 && h === 23 && dow === 0) runs.push(["recap.yml", { dry_run: "false" }]);     // Sunday 7 PM ET
   return runs;
+}
+
+// ---- delivery: ping in the channel, DM, or both; quiet hours ----
+const DELIV = [
+  { value: "ping", label: "Ping me in the channel", emoji: "🔔" },
+  { value: "dm", label: "DM me instead (no channel pings)", emoji: "📬" },
+  { value: "both", label: "Both: ping and DM", emoji: "🔁" },
+];
+const QUIET = [
+  { value: "off", label: "No quiet hours" },
+  { value: "22-7", label: "10 PM to 7 AM" },
+  { value: "23-7", label: "11 PM to 7 AM" },
+  { value: "0-8", label: "Midnight to 8 AM" },
+  { value: "21-9", label: "9 PM to 9 AM" },
+  { value: "23-9", label: "11 PM to 9 AM" },
+];
+function tzFor(p) {
+  const lon = p?.lon;
+  if (lon == null) return "America/New_York";
+  return lon > -87.5 ? "America/New_York" : lon > -101.5 ? "America/Chicago" : lon > -114.5 ? "America/Denver" : lon > -130 ? "America/Los_Angeles" : lon > -150 ? "America/Anchorage" : "Pacific/Honolulu";
+}
+function inQuiet(p, now = new Date()) {
+  if (!p?.quiet || p.quiet === "off") return false;
+  const [s, e] = p.quiet.split("-").map(Number);
+  const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tzFor(p) }).format(now));
+  return s < e ? h >= s && h < e : h >= s || h < e;
+}
+async function delivery(env, ids) {
+  const ping = [], dm = [];
+  for (const id of [...new Set(ids.map(String))].filter((x) => /^\d{15,22}$/.test(x)).slice(0, 50)) {
+    const p = (env.SUBS && (await env.SUBS.get(`prof:${id}`, "json"))) || {};
+    if (inQuiet(p)) continue; // quiet hours: no ping, no DM (the deal is still in the channel)
+    const m = p.deliv || "ping";
+    if (m !== "dm") ping.push(id);
+    if (m !== "ping") dm.push(id);
+  }
+  return { ping, dm };
+}
+async function botDM(env, uid, body) {
+  const r = await fetch("https://discord.com/api/v10/users/@me/channels", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    body: JSON.stringify({ recipient_id: uid }) });
+  if (!r.ok) return { ok: false, status: r.status };
+  const ch = await r.json();
+  return botPost(env, ch.id, body);
+}
+async function sendDMs(env, ids, embeds, content) {
+  for (const id of (ids || []).slice(0, 50)) {
+    await botDM(env, id, { content: content || "📬 Matches your Aurix settings:", embeds: (embeds || []).slice(0, 10) }).catch(() => null);
+  }
+}
+function delivPicker(p, note = "") {
+  return {
+    content: `${note ? note + "\n\n" : ""}**How should Aurix reach you?**\nQuiet hours use your local time (from your ZIP). During them you get no pings or DMs; deals still post in the channels.`,
+    components: [
+      { type: 1, components: [{ type: 3, custom_id: "set:delivsave", placeholder: "Pings or DMs", options: DELIV.map((o) => ({ ...o, emoji: { name: o.emoji }, default: (p.deliv || "ping") === o.value })) }] },
+      { type: 1, components: [{ type: 3, custom_id: "set:quietsave", placeholder: "Quiet hours", options: QUIET.map((o) => ({ ...o, emoji: { name: "🌙" }, default: (p.quiet || "off") === o.value })) }] },
+    ],
+  };
+}
+
+// ---- free preview: a few deals a day for non-members, hours late, links hidden ----
+const GUILD = "1579180461106790400";
+const PREVIEW_CHANNEL = "1580048787605299361";
+const JOIN_CHANNEL = "1579512904179519678"; // #join-premium
+const SETTINGS_CHANNEL = "1579863020547604633";
+const GUIDES_CHANNEL = "1579754298231750756";
+const DEAL_CHANNELS = new Set([LF_CHANNEL, "1579572954281414666", "1579576420512833626", "1579582722035290112", "1579582610253021276",
+  "1579582660232224838", "1579582678913655036", "1579573014003978293", "1579211545823543489", "1580048703723671653", "1580048750330511450"]);
+const PREVIEW_HOURS_ET = [10, 13, 17, 20];   // up to 4 a day
+const PREVIEW_DELAY_H = 3;
+async function queuePreview(env, embed, src) {
+  if (!env.SUBS || !embed?.title || !/^\d+$/.test(PREVIEW_CHANNEL)) return;
+  const q = ((await env.SUBS.get("preview:q", "json")) || []).filter((r) => r.x > Date.now() - 36 * 3600e3);
+  if (q.some((r) => r.e.title === embed.title)) return;
+  q.push({ e: embed, s: String(src || ""), x: Date.now() });
+  await env.SUBS.put("preview:q", JSON.stringify(q.slice(-80)));
+}
+function lockLinks(s) {
+  return String(s || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/https?:\/\/\S+/g, "🔒 link for members");
+}
+function previewEmbed(e) {
+  return {
+    title: lockLinks(e.title).slice(0, 250), color: e.color, thumbnail: e.thumbnail,
+    description: lockLinks(e.description).slice(0, 3000) || undefined,
+    fields: (e.fields || []).slice(0, 8).map((f) => ({ name: lockLinks(f.name).slice(0, 250), value: lockLinks(f.value).slice(0, 900) || "\u200b", inline: f.inline })),
+    footer: { text: `🔒 Premium members got this ${PREVIEW_DELAY_H}+ hours ago, with the link and a ping if it matched their settings.` },
+  };
+}
+async function postPreview(env, when) {
+  if (!env.SUBS || !/^\d+$/.test(PREVIEW_CHANNEL)) return "off";
+  const et = new Date(when.toLocaleString("en-US", { timeZone: "America/New_York" }));
+  if (!PREVIEW_HOURS_ET.includes(et.getHours())) return "not a preview hour";
+  const day = et.toISOString().slice(0, 10), slot = `preview:done:${day}:${et.getHours()}`;
+  if (await env.SUBS.get(slot)) return "already posted";
+  const q = (await env.SUBS.get("preview:q", "json")) || [];
+  const used = (await env.SUBS.get(`preview:src:${day}`, "json")) || [];
+  const ready = q.filter((r) => r.x < Date.now() - PREVIEW_DELAY_H * 3600e3);
+  const pickIt = ready.find((r) => !used.includes(r.s)) || ready[0];
+  if (!pickIt) return "nothing old enough";
+  const res = await botPost(env, PREVIEW_CHANNEL, {
+    content: "👀 **Free preview**: one of today's Aurix finds.",
+    embeds: [previewEmbed(pickIt.e)],
+    components: [{ type: 1, components: [
+      { type: 2, style: 5, label: "Get it live + pinged: Join Premium", url: `https://discord.com/channels/${GUILD}/${JOIN_CHANNEL}` },
+      { type: 2, style: 5, label: "Plans", url: "https://krypt.cc/aurix/shop" },
+    ] }],
+  });
+  await env.SUBS.put(slot, "1", { expirationTtl: 172800 });
+  await env.SUBS.put(`preview:src:${day}`, JSON.stringify([...used, pickIt.s]), { expirationTtl: 172800 });
+  await env.SUBS.put("preview:q", JSON.stringify(q.filter((r) => r !== pickIt)));
+  return res.ok ? "posted" : `failed ${res.status} ${res.err}`;
+}
+
+// ---- onboarding DM when someone gets Premium ----
+async function premiumRole(env) {
+  let id = await env.SUBS.get("cfg:premiumRole");
+  if (id) return id;
+  const r = await fetch(`https://discord.com/api/v10/guilds/${GUILD}/roles`, { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+  if (!r.ok) return null;
+  id = ((await r.json()).find((x) => x.name.toLowerCase() === "premium") || {}).id;
+  if (id) await env.SUBS.put("cfg:premiumRole", id, { expirationTtl: 86400 });
+  return id;
+}
+function welcomeDM() {
+  return { embeds: [{ title: "💎 Welcome to Aurix Premium", color: 0x1e6fe3,
+    description: [
+      "You're in. Three quick steps so Aurix starts finding deals **for you**:",
+      "",
+      `**1. Set your area** → <#${SETTINGS_CHANNEL}> → 📍 **Location**: your ZIP and how far you'll drive.`,
+      `**2. Pick what you want** → 🔔 **What to ping me for**: local flips, clearance, price errors, Pokémon, sneakers and more. Choose 📬 **Pings or DMs** and set quiet hours if you like.`,
+      `**3. Read Flip 101** → <#${GUIDES_CHANNEL}>: how to check a deal, avoid fakes and price your flip in 2 minutes.`,
+      "",
+      "**Tools you can use any time**",
+      "• `/flip` + item + asking price → is it worth flipping? (real eBay sold prices, fees, shipping, profit)",
+      "• `/price` → what something really sells for on eBay",
+      "• `/stock` → which stores near you have it on the shelf",
+      "",
+      "Questions? Open a ticket in #support. Happy flipping!",
+    ].join("\n") }] };
+}
+async function onboardNew(env) {
+  if (!env.SUBS) return "no kv";
+  const role = await premiumRole(env);
+  if (!role) return "no premium role";
+  const r = await fetch(`https://discord.com/api/v10/guilds/${GUILD}/members?limit=1000`, { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+  if (!r.ok) return `members ${r.status}`; // needs Server Members Intent turned on for the bot
+  const prem = (await r.json()).filter((m) => (m.roles || []).includes(role) && !m.user?.bot).map((m) => m.user.id);
+  const seeded = await env.SUBS.get("onb:seeded");
+  let sent = 0;
+  for (const id of prem) {
+    if (await env.SUBS.get(`onb:${id}`)) continue;
+    await env.SUBS.put(`onb:${id}`, String(Date.now()));
+    if (!seeded) continue; // first run: existing members already know the server, don't DM them
+    const res = await botDM(env, id, welcomeDM()).catch(() => null);
+    if (res?.ok) sent++;
+  }
+  if (!seeded) await env.SUBS.put("onb:seeded", "1");
+  return seeded ? `welcomed ${sent}` : `seeded ${prem.length} existing members`;
 }
 
 // ---- own server heartbeat ----
@@ -1185,6 +1428,8 @@ export default {
       console.log("dispatched", r.join(" "));
     })());
     if (when.getUTCMinutes() < 15) ctx.waitUntil(cleanLocalFlips(env, when.getTime()).then((r) => console.log("local flips cleanup", r)));
+    if (when.getUTCMinutes() < 15) ctx.waitUntil(postPreview(env, when).then((r) => console.log("preview", r)).catch((e) => console.log("preview error", e)));
+    ctx.waitUntil(onboardNew(env).then((r) => console.log("onboarding", r)).catch((e) => console.log("onboarding error", e)));
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1201,7 +1446,7 @@ export default {
         headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
         body: JSON.stringify(COMMANDS),
       });
-      return new Response(r.ok ? "/stock, /price and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+      return new Response(r.ok ? "/stock, /price, /flip and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
     }
     if (request.method === "POST" && url.pathname === "/price-done") {
       return finishPrice(url, request, env);
@@ -1225,7 +1470,10 @@ export default {
       if (!body) return new Response("forbidden", { status: 403 });
       if (!/^\d{15,22}$/.test(String(body.channel || ""))) return json({ ok: false, err: "bad channel" }, 400);
       if (body.feed && body.items) await logRecap(env, body.feed, body.items).catch(() => {});
-      const pings = (body.ping || []).filter((id) => /^\d{15,22}$/.test(String(id))).slice(0, 50);
+      const asked = (body.ping || []).filter((id) => /^\d{15,22}$/.test(String(id))).slice(0, 50);
+      const { ping: pings, dm } = asked.length ? await delivery(env, asked) : { ping: [], dm: [] };
+      if (dm.length) ctx.waitUntil(sendDMs(env, dm, body.embeds));
+      if (DEAL_CHANNELS.has(String(body.channel)) && body.embeds?.[0]) ctx.waitUntil(queuePreview(env, body.embeds[0], body.channel));
       const res = await botPost(env, body.channel, {
         content: [body.content, pings.map((id) => `<@${id}>`).join(" ")].filter(Boolean).join("\n") || undefined,
         embeds: (body.embeds || []).slice(0, 10),
@@ -1239,7 +1487,24 @@ export default {
       if (!body) return new Response("forbidden", { status: 403 });
       if (!PING_FEEDS.has(body.feed) || !env.SUBS) return json({ pings: (body.items || []).map(() => []) });
       const users = Object.entries(await pfUsers(env, body.feed));
-      return json({ pings: (body.items || []).map((it) => users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id).slice(0, 50)) });
+      const pings = [], dms = [];
+      for (const it of body.items || []) {
+        const d = await delivery(env, users.filter(([, u]) => pfMatch(body.feed, u, it)).map(([id]) => id));
+        pings.push(d.ping); dms.push(d.dm);
+      }
+      return json({ pings, dms });
+    }
+    if (request.method === "POST" && url.pathname === "/preview") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      await queuePreview(env, body.embed, body.source);
+      return json({ ok: true });
+    }
+    if (request.method === "POST" && url.pathname === "/dm") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      ctx.waitUntil(sendDMs(env, (body.users || []).filter((id) => /^\d{15,22}$/.test(String(id))), body.embeds));
+      return json({ ok: true });
     }
     if (request.method === "POST" && url.pathname === "/settings-panel") {
       const body = await signedJson(request, env);
@@ -1287,14 +1552,14 @@ export default {
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("set:")) {
       const act = String(interaction.data.custom_id).split(":")[1];
       // saving touches many KV entries + a ZIP lookup: acknowledge now (Discord allows 3s), finish in the background
-      if (["locsave", "kwsave", "flysave", "wantsave", "wantall", "wantnone", "pause", "reset"].includes(act)) {
+      if (["locsave", "kwsave", "flysave", "wantsave", "wantall", "wantnone", "pause", "reset", "delivsave", "quietsave"].includes(act)) {
         ctx.waitUntil((async () => {
           let data;
           try { data = (await (await handleSettings(interaction, env)).json()).data || {}; }
           catch (e) { data = { content: "Something went wrong saving that. Try again in a minute." }; console.log("settings error", e && e.stack); }
           await editReply(env, interaction.token, { content: data.content || "✅ Saved.", components: data.components || [] });
         })());
-        return json(act.startsWith("want") ? { type: 6 } : { type: 5, data: { flags: 64 } });
+        return json(act.startsWith("want") || act === "delivsave" || act === "quietsave" ? { type: 6 } : { type: 5, data: { flags: 64 } });
       }
       return handleSettings(interaction, env);
     }
@@ -1315,7 +1580,7 @@ export default {
     if (interaction.type === 2 && interaction.data.name === "alerts") {
       return handleAlerts(interaction, env);
     }
-    if (interaction.type === 2 && interaction.data.name === "price") {
+    if (interaction.type === 2 && (interaction.data.name === "price" || interaction.data.name === "flip")) {
       ctx.waitUntil(startPrice(interaction, env, url.origin));
       return json({ type: 5 });
     }

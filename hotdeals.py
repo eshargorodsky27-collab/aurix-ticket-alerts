@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 import re
 
-from apify_util import load_json, notify, pings_for, post_webhook, save_json
+from apify_util import bot_post, load_json, notify, pings_for, post_webhook, save_json
 from deals import fetch, parse_feed, price_in, search_url
 
 FRONTPAGE = "https://slickdeals.net/newsearch.php?" + urllib.parse.urlencode(
@@ -30,7 +30,7 @@ FRONTPAGE = "https://slickdeals.net/newsearch.php?" + urllib.parse.urlencode(
 
 
 def feed_urls(feed):
-    urls = [search_url(q) for q in feed.get("searches", [])]
+    urls = [search_url(q) for q in feed.get("searches", [])] + list(feed.get("urls", []))
     if feed.get("frontpage"):
         urls.append(FRONTPAGE)
     return urls
@@ -49,6 +49,8 @@ def keep(d, feed, cutoff):
     if req2 and not any(w in d["title"].lower() for w in req2):
         return False
     if any(w.lower() in text for w in feed.get("exclude", [])):
+        return False
+    if feed.get("require_regex") and not re.search(feed["require_regex"], d["title"], re.I):
         return False
     if feed.get("min_price"):
         p = price_in(d["title"])
@@ -113,7 +115,7 @@ def main():
             continue
         ch = feed["channel"]
         hook = os.environ.get(f"{ch}_WEBHOOK_URL")
-        if not hook and not args.dry_run:
+        if not hook and not feed.get("channel_id") and not args.dry_run:
             print(f"[skip] {ch}_WEBHOOK_URL is not set")
             continue
         cutoff = now - timedelta(hours=feed.get("max_age_hours", 12))
@@ -141,7 +143,10 @@ def main():
             if args.dry_run:
                 print("  WOULD POST:", d["score"], d["title"][:90])
                 continue
-            if post_webhook(hook, embed(d, feed, now), feed.get("username", "Aurix Deals"), users=users):
+            e = embed(d, feed, now)
+            ok = (bot_post(feed["channel_id"], e, users=users) if feed.get("channel_id")
+                  else post_webhook(hook, e, feed.get("username", "Aurix Deals"), users=users))
+            if ok:
                 state["posted"][f"{ch}:{d['id']}"] = now.isoformat()
                 sent.append(d)
             time.sleep(1)

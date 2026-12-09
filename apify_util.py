@@ -39,12 +39,30 @@ def save_json(path, data):
         f.write("\n")
 
 
+class Pings(list):
+    """Members to @mention in the channel. .dm = members who chose "DM me" (or both) in #settings.
+    Members inside their quiet hours are in neither list."""
+
+    def __init__(self, ping=(), dm=()):
+        super().__init__(ping)
+        self.dm = [str(x) for x in (dm or []) if str(x).isdigit()][:50]
+
+
 def pings_for(feed, items):
-    """Ask the Aurix bot which members' personal filters (the panels pinned in #flight-deals,
-    #amazon-deals, #clearance) match each item. Returns one list of user IDs per item."""
+    """Ask the Aurix bot which members' #settings match each item. Returns one Pings per item."""
     res = worker_call("/match", {"feed": feed, "items": items}, timeout=20) if items else None
     p = (res or {}).get("pings")
-    return p if isinstance(p, list) and len(p) == len(items) else [[] for _ in items]
+    d = (res or {}).get("dms") or []
+    if isinstance(p, list) and len(p) == len(items):
+        return [Pings(p[i], d[i] if i < len(d) else []) for i in range(len(items))]
+    return [Pings() for _ in items]
+
+
+def send_dms(users, embed):
+    """DM the deal to members who asked for DMs (their choice in #settings)."""
+    dm = getattr(users, "dm", None)
+    if dm:
+        worker_call("/dm", {"users": dm, "embeds": [embed]}, timeout=30)
 
 
 # logo shown as the avatar on every webhook post (served from this public repo)
@@ -52,6 +70,7 @@ AVATAR = "https://raw.githubusercontent.com/eshargorodsky27-collab/aurix-ticket-
 
 
 def post_webhook(url, embed, username, content=None, role_id=None, users=None):
+    asked = users
     users = [str(u) for u in (users or []) if str(u).isdigit()][:50]
     mentions = {"parse": []}
     if role_id:
@@ -68,6 +87,8 @@ def post_webhook(url, embed, username, content=None, role_id=None, users=None):
             "Content-Type": "application/json", "User-Agent": UA})
         try:
             urllib.request.urlopen(req, timeout=20)
+            send_dms(asked, embed)
+            worker_call("/preview", {"embed": embed, "source": username}, timeout=15)  # candidate for #free-preview
             return True
         except urllib.error.HTTPError as e:
             if e.code == 429:
@@ -134,9 +155,11 @@ def worker_call(path, body, timeout=60):
         return None
 
 
-def bot_post(channel_id, embed, feed=None, item=None):
-    """Post an embed into a channel as the Aurix bot (no webhook secret needed)."""
-    res = worker_call("/post", {"channel": str(channel_id), "embeds": [embed],
+def bot_post(channel_id, embed, feed=None, item=None, users=None):
+    """Post an embed into a channel as the Aurix bot (no webhook secret needed). users = members
+    to reach; the bot pings or DMs each one as they chose in #settings."""
+    who = [str(x) for x in (users or []) if str(x).isdigit()] + list(getattr(users, "dm", []) or [])
+    res = worker_call("/post", {"channel": str(channel_id), "embeds": [embed], "ping": list(dict.fromkeys(who))[:50],
                                 "feed": feed, "items": [item] if item else None})
     ok = bool(res and res.get("ok"))
     if not ok:
