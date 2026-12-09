@@ -207,6 +207,26 @@ def gpu_restock_ok(title, price):
         return True                       # 5080s and the like sell out: any restock of the bare card is worth a ping
     return price is None or price <= ceiling
 
+TCG_KINDS = [("Booster Box", r"booster (display )?box"), ("ETB", r"elite trainer box|\betb\b"), ("Bundle", r"booster bundle")]
+
+
+def tcg_resale_fields(title, price):
+    """Pokemon sealed product: what it resells for on the card market vs this deal's price."""
+    sealed = load_json("tcg_prices.json", {}).get("sealed") or {}
+    low = title.lower()
+    if not price or "pokemon center" in low or re.search(r"\b\d+\s*-?\s*(pack|ct|count)\b|case of|lot of", low):
+        return None
+    for name in sorted(sealed, key=len, reverse=True):
+        if name and name in low:
+            for label, pat in TCG_KINDS:
+                worth = sealed[name].get(label)
+                if worth and re.search(pat, low):
+                    net = worth * 0.87 - 8 - price          # after ~13% marketplace fees and shipping
+                    verdict = ("✅ Good buy: about **$%.0f** profit each after fees" % net) if net >= 8 else \
+                              ("Fair price, little or no flip margin" if price <= worth else "⚠️ Above what it resells for")
+                    return [{"name": "Resale check", "value": f"{label} resells for about **${worth:,.0f}** · {verdict}", "inline": False}]
+    return None
+
 
 def embed(d, feed, now, extra=None):
     fields = []
@@ -302,6 +322,11 @@ def main():
             hits = kept
             if not args.dry_run:
                 save_lego(lcache)
+        if feed.get("tcg_check"):
+            for d in hits:
+                f = tcg_resale_fields(d["title"], _price(d["title"]))
+                if f:
+                    extra[d["id"]] = {"fields": f}
         if feed.get("gpu"):
             hits, extra = gpu_grade(hits[:feed["gpu"].get("max_checked", 25)], feed["gpu"], args.dry_run)
         hits = hits[:feed.get("max_posts", 5)]

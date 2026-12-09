@@ -256,6 +256,14 @@ def tcg_digest(c, P, items, week, today, prev_day):
         movers(base["prices"], f"since {base['day'][5:]}")
     elif prev_day.get("prices") and prev_day.get("day") != today:
         movers(prev_day["prices"], "since yesterday")
+    # worth a look: two independent signals agreeing (price climbing AND a copy listed under market), mid-priced cards only
+    old_any = ((base or {}).get("prices") if (base or {}).get("day") != today else None) or (prev_day.get("prices") if prev_day.get("day") != today else None) or {}
+    look = sorted([dict(x, pct=(x["m"] - old_any[x["k"]]) / old_any[x["k"]] * 100) for x in cards
+                   if old_any.get(x["k"]) and c.get("under_min", 25) <= x["m"] <= c.get("under_max", 300) and x.get("low")
+                   and x["m"] >= old_any[x["k"]] * 1.05 and x["low"] <= x["m"] * 0.9], key=lambda x: -x["pct"])[:5]
+    if look:
+        parts.append("**🎯 Worth a look** (price rising and a copy listed under market)\n" + "\n".join(
+            f"{link(x, 40)} · market **${x['m']:,.0f}** ({x['pct']:+.0f}%) · cheapest ${x['low']:,.0f}" for x in look))
     chase = []
     for n in current[1:]:
         best = max([x for x in cards if x["set"] == n], key=lambda x: x["m"], default=None)
@@ -335,6 +343,16 @@ def run_tcg(cfg, P):
         if not week or (NOW.date() - datetime.strptime(week["day"], "%Y-%m-%d").date()).days >= 7:
             week = {"day": today, "prices": cur, "before": week.get("prices") and {"day": week["day"], "prices": week["prices"]}}
         save_json("tcg_prices.json", {"day": today, "prices": cur, "week": week})
+    sealed = {}                                    # current resale price of sealed product, for the deal feeds to compare against
+    for x in items:
+        for label, rx in SEALED_KINDS:
+            if x["m"] >= 15 and rx.search(x["name"].strip()) and "pokemon center" not in x["name"].lower():
+                key = re.sub(r"^(SV\d*|ME\d*|SWSH\d*)\s*[:\-]\s*", "", x["set"]).lower()
+                cur_p = sealed.setdefault(key, {}).get(label)
+                sealed[key][label] = min(cur_p, x["m"]) if cur_p else x["m"]
+    snap = load_json("tcg_prices.json", {})
+    snap["sealed"] = sealed
+    save_json("tcg_prices.json", snap)
     tcg_digest(c, P, items, week, today, prev)
     # out-of-the-blue jumps get their own alert the moment they show up, instead of waiting for the daily list
     spikes = sorted([x for x in movers if x["pct"] >= c.get("spike_pct", 40) and x["new"] - x["old"] >= c.get("spike_min", 15)
