@@ -285,16 +285,6 @@
         "new": true
       },
       {
-        "q": "pokemon elite trainer box sealed",
-        "must": [
-          "elite",
-          "trainer"
-        ],
-        "min": 40,
-        "max": 400,
-        "new": true
-      },
-      {
         "q": "airpods pro 2",
         "must": [
           "airpods",
