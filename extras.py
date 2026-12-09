@@ -376,7 +376,8 @@ def run_ebay(cfg, P):
             continue
         if len(market) < c.get("min_listings", 12):
             continue
-        med = statistics.median(total(i) for i in market)
+        prices = sorted(total(i) for i in market)
+        med = prices[len(prices) // 4]          # the cheap end of what complete, working ones are listed at
         for i in fresh:
             t = total(i)
             if n >= c.get("max_posts", 6) or P.seen("ebay", i["itemId"]) or t > med * c.get("max_ratio", 0.65):
@@ -384,7 +385,7 @@ def run_ebay(cfg, P):
             if int((i.get("seller") or {}).get("feedbackScore") or 0) < c.get("min_feedback", 20):
                 continue  # brand-new sellers with too-good prices are usually scams
             emb = {"title": "🔎 " + i["title"][:240], "url": i["itemWebUrl"], "color": 0xE53238,
-                   "description": f"**${t:,.2f}** shipped · others ask about **${med:,.0f}** ({(1 - t / med) * 100:.0f}% under)\n"
+                   "description": f"**${t:,.2f}** shipped · the cheaper ones are listed around **${med:,.0f}** ({(1 - t / med) * 100:.0f}% under)\n"
                                   f"[Open on eBay]({i['itemWebUrl']})",
                    "fields": [{"name": "Condition", "value": i.get("condition") or "?", "inline": True},
                               {"name": "Seller", "value": f"{i['seller'].get('username')} ({i['seller'].get('feedbackScore')}, {i['seller'].get('feedbackPercentage')}%)", "inline": True},
