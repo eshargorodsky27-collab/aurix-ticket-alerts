@@ -1,0 +1,119 @@
+{
+  "sets": {
+    "10345": {
+      "name": "Flower Arrangement",
+      "price": 76.99,
+      "url": "https://www.lego.com/en-us/product/flower-arrangement-10345",
+      "retiring": true
+    },
+    "40725": {
+      "name": "Cherry Blossoms",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/cherry-blossoms-40725",
+      "retiring": true
+    },
+    "43033": {
+      "name": "U.S. Soccer National Team Jersey",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/2026-us-soccer-national-team-jersey-43033",
+      "retiring": true
+    },
+    "11202": {
+      "name": "Bluey's Beach & Family Car Trip",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/blueys-beach-family-car-trip-11202",
+      "retiring": true
+    },
+    "43010": {
+      "name": "Nike Slam Dunk",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/nike-slam-dunk-43010",
+      "retiring": true
+    },
+    "40814": {
+      "name": "Baby Elephant in the Sky",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/baby-elephant-in-the-sky-40814",
+      "retiring": true
+    },
+    "43277": {
+      "name": "Cruella De Vil's Car",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/cruella-de-vils-car-43277",
+      "retiring": true
+    },
+    "40468": {
+      "name": "Yellow Taxi",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/yellow-taxi-40468",
+      "retiring": true
+    },
+    "60445": {
+      "name": "F1\u00ae Truck with RB20 & AMR24 F1\u00ae Cars",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/f1-truck-with-rb20-amr24-f1-cars-60445",
+      "retiring": true
+    },
+    "40816": {
+      "name": "Decorative Easter Egg",
+      "price": 13.99,
+      "url": "https://www.lego.com/en-us/product/decorative-easter-egg-40816",
+      "retiring": true
+    },
+    "40801": {
+      "name": "Mike, Dustin, Lucas and Will Figures",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/mike-dustin-lucas-and-will-figures-40801",
+      "retiring": true
+    },
+    "76458": {
+      "name": "Thestral Family",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/thestral-family-76458",
+      "retiring": true
+    },
+    "40819": {
+      "name": "Up-Scaled Racing Driver Minifigure",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/up-scaled-racing-driver-minifigure-40819",
+      "retiring": true
+    },
+    "80119": {
+      "name": "Galloping Horses Canvas",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/galloping-horses-canvas-80119",
+      "retiring": true
+    },
+    "31171": {
+      "name": "Wild Animals: Majestic Rhino with Birds",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/wild-animals-majestic-rhino-with-birds-31171",
+      "retiring": true
+    },
+    "42679": {
+      "name": "Heartlake City Bunny Hotel",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/heartlake-city-bunny-hotel-42679",
+      "retiring": true
+    },
+    "80118": {
+      "name": "Fortune Firecracker",
+      "price": 62.99,
+      "url": "https://www.lego.com/en-us/product/fortune-firecracker-80118",
+      "retiring": true
+    },
+    "42644": {
+      "name": "Heartlake City Ice Cream Truck",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/heartlake-city-ice-cream-truck-42644",
+      "retiring": true
+    },
+    "71499": {
+      "name": "Mateo's Spray Paint Truck",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/mateos-spray-paint-truck-71499",
+      "retiring": true
+    }
+  },
+  "retiring_at": 1796793206.6935148
+}
