@@ -513,8 +513,8 @@ def run_track(cfg, P):
         return print("[track] skipped: APIFY_TOKEN not set")
     from apify_util import run_actor, worker_call
     src = c.get("source", "seatgeek")
-    st = P.state.setdefault(f"track_{src}_v2", {})
-    P.state.pop(f"track_{src}", None)
+    st = P.state.setdefault(f"track_{src}_v3", {})
+    P.state.pop(f"track_{src}_v2", None)
     P.state.pop("track_events", None)
     res = worker_call("/tk-users", {}) or {}
     wants = [(uid, t) for uid, ts in (res.get("users") or {}).items() for t in ts]
@@ -574,10 +574,11 @@ def run_track(cfg, P):
                 # floor and suite seats are the dearest in the building, so they sit past the cheap listings: read from the top
                 try:
                     top = run_actor("lentic_clockss/seatgeek-scraper", {"includeListings": True, "eventId": rows[0]["eventId"],
-                                    "maxResults": c.get("top_rows", 60), "listingFilters": {"sort": "priceDesc"}}, timeout=240)
+                                    "maxResults": c.get("top_rows", 200), "listingFilters": {"sort": "priceDesc"}}, timeout=240)
                 except Exception as e:
                     top = []
                     print(f"[warn] track '{q}' (top seats): {str(e)[:160]}")
+                print(f"[track] '{q}': top-seat pull returned {len(top)} rows")
                 for r in top:
                     if r.get("section") and (r.get("priceWithFees") or r.get("price")):
                         rows.append({**rows[0], "section": str(r.get("section")).strip(), "row": r.get("row"),
