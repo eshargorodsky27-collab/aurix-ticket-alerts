@@ -187,6 +187,11 @@ def run_group(group):
             seen.add(k)
             change = first(r, "change", default="new_item")
             ch = route_for(r, routes, env_prefix)
+            if ch == "GPU":            # only bare cards at a good price; gaming PCs and overpriced cards are dropped
+                from hotdeals import gpu_restock_ok
+                if not gpu_restock_ok(str(first(r, "title", default="")), money(first(r, "clearancePrice", "price"))):
+                    print("  [skip] not a good GPU buy:", str(first(r, "title", default="?"))[:70])
+                    continue
             webhook, role = channel_hook(ch)
             if not webhook:            # routed channel not set up yet: use the group's own channel
                 ch, (webhook, role) = env_prefix, default_hook

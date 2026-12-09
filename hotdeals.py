@@ -126,7 +126,7 @@ def gpu_grade(hits, g, dry=False):
     cands = []
     for d in hits:
         title, price = d["title"], _price(d["title"])
-        if not price or GPU_NOT_A_CARD.search(title):
+        if not price or GPU_NOT_A_CARD.search(title) or GPU_WHOLE_PC.search(title):
             print(f"  [skip] {title[:70]}: no price or not a bare card")
             continue
         model, must, no = gpu_model(title)
@@ -181,6 +181,22 @@ def gpu_grade(hits, g, dry=False):
             print(f"  [skip] {d['title'][:70]}: ${price:,.0f} is not under the good price and no flip margin")
     return kept, extra
 
+
+GPU_WHOLE_PC = re.compile(r"desktop|laptop|notebook|gaming pc|prebuilt|pre-built|\btower\b|all-in-one|workstation|\bSSD\b|DDR[45]", re.I)
+
+
+def gpu_restock_ok(title, price):
+    """For restock alerts: a bare graphics card of a tracked model, in stock at or under its good price."""
+    g = next((f.get("gpu") for f in load_json("hotdeals_config.json", {"feeds": []})["feeds"] if f.get("gpu")), None) or {}
+    if GPU_NOT_A_CARD.search(title) or GPU_WHOLE_PC.search(title):
+        return False
+    model = gpu_model(title)[0]
+    ceiling = {k.lower(): v for k, v in g.get("good_price", {}).items()}.get((model or "").lower())
+    if not ceiling:
+        return False
+    if GPU_OPENED.search(title):
+        ceiling *= g.get("opened_factor", 0.85)
+    return price is None or price <= ceiling
 
 
 def embed(d, feed, now, extra=None):
