@@ -214,6 +214,19 @@ def apify_usage():
         return None, None
 
 
+def month_key():
+    return time.strftime("%Y-%m")
+
+
+def member_ledger(state):
+    """This month's Marketplace spend per member ($). Older months are dropped."""
+    led = state.setdefault("member_spend", {})
+    for k in list(led):
+        if k != month_key():
+            del led[k]
+    return led.setdefault(month_key(), {})
+
+
 def plan_speeds(hubs, n_queries, cfg, state, used, cycle_end):
     """Spread what's left of the month's Apify budget over the areas: each area gets checks in
     proportion to its members, and each check is priced at the learned cost per search."""
@@ -227,9 +240,16 @@ def plan_speeds(hubs, n_queries, cfg, state, used, cycle_end):
     per_check = {h["key"]: 0.005 + n_queries.get(h["key"], 0) * cost_q for h in hubs}
     denom = sum(weights[k] * per_check[k] for k in weights) or 1
     rate = daily / denom  # checks per day per member
+    cap = cfg.get("member_month_usd")
+    spent = member_ledger(state)
     out = {}
-    for k in weights:
+    for h in hubs:
+        k = h["key"]
         per_day = rate * weights[k]
+        if cap and h["members"]:
+            # never faster than the members' own monthly allowances can pay for
+            left = sum(max(0.0, cap - spent.get(m, 0.0)) for m in h["members"])
+            per_day = min(per_day, left / days_left / per_check[k])
         out[k] = hi if per_day <= 0 else int(min(hi, max(lo, 1440 / per_day)))
     print(f"[budget] used ${used:,.2f} of ${cfg.get('apify_budget_month', 150)} · {days_left:.0f} days left · "
           f"${daily:,.2f}/day for Marketplace · ~${cost_q:.4f} per search")
@@ -248,6 +268,14 @@ def main():
     state = load_json("localflips_state.json", {"posted": {}})
     geo = load_json(GEO, {})
     users = (worker_call("/lf-users", {}) or {}).get("users") or {}
+    cap = cfg.get("member_month_usd")
+    if cap:
+        spent = member_ledger(state)
+        out_of = [u for u in users if spent.get(u, 0.0) >= cap]
+        if out_of:
+            print(f"[limit] {len(out_of)} members used their ${cap:.2f} Marketplace allowance for {month_key()}; "
+                  "they're paused until the 1st")
+        users = {u: v for u, v in users.items() if u not in out_of}
     if users:
         hubs = build_areas(users, cfg.get("max_area_mi", 60), cfg.get("join_mi", 30))
     else:  # nobody set up yet: just the home area, every category
@@ -345,6 +373,13 @@ def main():
         # learn the real cost per Marketplace search from what Apify actually billed
         c = (used_after - used) / n_searches
         state["cost_per_search"] = round(0.7 * state.get("cost_per_search", 0.005) + 0.3 * c, 5)
+    if cfg.get("member_month_usd"):
+        spent, cq = member_ledger(state), state.get("cost_per_search", 0.005)
+        for h in due:
+            if h["members"]:
+                share = (0.005 + len(wanted(h)) * cq) / len(h["members"])  # members of an area split its cost
+                for m in h["members"]:
+                    spent[m] = round(spent.get(m, 0.0) + share, 4)
     results = []
     for hub, ss, rows in batches:
         per = {}
