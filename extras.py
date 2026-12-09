@@ -574,7 +574,10 @@ def run_track(cfg, P):
                         cur = best.setdefault(tk, {}).get(n)
                         if not cur or price < cur[0]:
                             best[tk][n] = (float(price), sec, str(r.get("row") or ""))
-        when = ev["when"][:10]
+        try:      # stored in UTC; show the US Eastern date so an evening game lands on the right day
+            when = (datetime.fromisoformat(ev["when"][:19]) - timedelta(hours=5)).strftime("%a %b %-d, %-I:%M %p ET")
+        except ValueError:
+            when = ev["when"][:10]
         for uid, t in group:
             tier, n = t.get("seats", "any"), int(t.get("qty") or 2)
             hit = (best.get(tier) or {}).get(n)
