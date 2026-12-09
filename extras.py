@@ -270,11 +270,32 @@ def run_tcg(cfg, P):
 
 
 # ---------------------------------------------------------------- LEGO retiring soon
+def run_lego_catalog(cfg, P):
+    """Until the Brickset key works: LEGO.com's own Retiring Soon list (through Apify), once a week."""
+    import lego_info
+    c = cfg["lego"]
+    cat = lego_info.refresh_catalog(c.get("catalog_days", 14), c.get("retiring_days", 7), c.get("catalog_max", 1500))
+    week = NOW.strftime("%G-W%V")
+    soon = sorted(((n, s) for n, s in (cat.get("sets") or {}).items() if s.get("retiring") and s.get("price", 0) >= c.get("min_price", 20)),
+                  key=lambda x: -x[1]["price"])
+    if not soon:
+        return print("[lego] no LEGO.com retiring list yet (needs Apify credit)")
+    if P.seen("lego", week):
+        return print("[lego] already posted this week")
+    lines = [f"**[{n} {s['name'][:60]}]({s.get('url')})** · ${s['price']:,.2f}" for n, s in soon[:25]]
+    emb = {"title": "🧱 LEGO sets retiring soon", "color": 0xFACC15, "url": lego_info.RETIRING_URL,
+           "description": "These are on LEGO.com's Retiring Soon list. Sets often climb in price once LEGO stops selling them, "
+                          "so the play is buying at or under retail while you still can.\n\n" + "\n".join(lines)[:3700],
+           "footer": {"text": f"{len(soon)} sets · prices from LEGO.com (US) · LEGO can change the list without notice"}}
+    P.post("lego", week, c["channel_id"], emb)
+    print(f"[lego] {len(soon)} sets on LEGO.com's retiring list")
+
+
 def run_lego(cfg, P):
     c = cfg["lego"]
     key = os.environ.get("BRICKSET_API_KEY", "").strip()
     if not key or key.startswith("http"):
-        return print("[lego] skipped: BRICKSET_API_KEY is missing or not a Brickset key")
+        return run_lego_catalog(cfg, P)
     week = NOW.strftime("%G-W%V")
     if P.seen("lego", week):
         return print("[lego] already posted this week")
@@ -283,7 +304,8 @@ def run_lego(cfg, P):
         q = urllib.parse.urlencode({"apiKey": key, "userHash": "", "params": json.dumps({"year": str(year), "pageSize": 500})})
         d = get_json("https://brickset.com/api/v3.asmx/getSets?" + q)
         if d.get("status") != "success":
-            return print(f"[lego] Brickset said: {d.get('status')} {str(d.get('message'))[:100]}")
+            print(f"[lego] Brickset said: {d.get('status')} {str(d.get('message'))[:100]}; using LEGO.com instead")
+            return run_lego_catalog(cfg, P)
         for s in d.get("sets") or []:
             us = ((s.get("LEGOCom") or {}).get("US") or {})
             raw = s.get("exitDate") or us.get("dateLastAvailable")
