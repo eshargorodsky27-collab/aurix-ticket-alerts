@@ -513,7 +513,8 @@ def run_track(cfg, P):
         return print("[track] skipped: APIFY_TOKEN not set")
     from apify_util import run_actor, worker_call
     src = c.get("source", "seatgeek")
-    st = P.state.setdefault(f"track_{src}", {})
+    st = P.state.setdefault(f"track_{src}_v2", {})
+    P.state.pop(f"track_{src}", None)
     P.state.pop("track_events", None)
     res = worker_call("/tk-users", {}) or {}
     wants = [(uid, t) for uid, ts in (res.get("users") or {}).items() for t in ts]
@@ -568,6 +569,20 @@ def run_track(cfg, P):
                              "splitQuantities": r.get("splitQuantities") or None,
                              "url": re.sub(r"[?#].*$", "", str(r.get("url") or "")) or None})
             rows.sort(key=lambda r: r["utc"])       # the soonest matching event wins
+            pricey = tiers_wanted & {"floor", "suite"}
+            if rows and pricey and not any(t in pricey for t in seat_tiers(sorted({r["section"] for r in rows})).values()):
+                # floor and suite seats are the dearest in the building, so they sit past the cheap listings: read from the top
+                try:
+                    top = run_actor("lentic_clockss/seatgeek-scraper", {"includeListings": True, "eventId": rows[0]["eventId"],
+                                    "maxResults": c.get("top_rows", 60), "listingFilters": {"sort": "priceDesc"}}, timeout=240)
+                except Exception as e:
+                    top = []
+                    print(f"[warn] track '{q}' (top seats): {str(e)[:160]}")
+                for r in top:
+                    if r.get("section") and (r.get("priceWithFees") or r.get("price")):
+                        rows.append({**rows[0], "section": str(r.get("section")).strip(), "row": r.get("row"),
+                                     "priceWithFees": r.get("priceWithFees") or r.get("price"), "quantity": r.get("quantity") or 1,
+                                     "splitQuantities": r.get("splitQuantities") or None})
         else:
             inp = {"mode": "listings", "maxEvents": 1, "maxResults": c.get("first_rows", 150)}
             if len(qtys) == 1:
@@ -613,8 +628,8 @@ def run_track(cfg, P):
                        # stays tracked until the morning after the event (or a week when the date can't be read)
                        "when": ((day + timedelta(days=1, hours=9)) if day else (NOW.replace(tzinfo=None) + timedelta(days=7))).isoformat()})
         rows = [r for r in rows if str(r.get("eventId")) == ev["id"]]
-        if first or not ev.get("sections"):
-            ev["sections"] = seat_tiers(sorted({str(r.get("section") or "").strip() for r in rows if r.get("section")}))
+        known = set(ev.get("sections") or {}) | {str(r.get("section") or "").strip() for r in rows if r.get("section")}
+        ev["sections"] = seat_tiers(sorted(known))
         best = {}                                        # tier -> {qty needed -> cheapest listing}
         for r in rows:
             price = r.get("priceWithFees") or r.get("price")
