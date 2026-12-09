@@ -1364,6 +1364,25 @@ const DEAL_CHANNELS = new Set([LF_CHANNEL, "1579572954281414666", "1579576420512
   "1580083569592631466", "1580083637062344764", "1580083682226733056"]); // #gov-auctions (1580083660080681050) is hidden for now: keep it out of the free preview
 const PREVIEW_HOURS_ET = [10, 13, 17, 20];   // up to 4 a day
 const PREVIEW_DELAY_H = 3;
+const PREVIEW_MIN_SCORE = 45;
+const FREEBIES_CHANNEL = "1580048703723671653";
+// How strong a post is as a free sample: real discount, community votes, a profit or good-buy verdict.
+function previewScore(e, src) {
+  const text = [e.title, e.description, ...(e.fields || []).map((f) => `${f.name} ${f.value}`)].join(" ");
+  // market updates, announcements and weak verdicts are useful to members but are not "a deal"
+  if (/card market ·|price movers|set coming|releases in|products listed|Price spike|Price up|Now tracking|Retiring Soon list|Hard to find|Fair price|Above what it resells|little or no flip/i.test(text)) return 0;
+  const pcts = [...text.matchAll(/(\d{2,3})\s*%\s*(?:off|under|below|drop)/gi)].map((m) => Number(m[1])).filter((n) => n <= 95);
+  const pct = pcts.length ? Math.max(...pcts) : 0;
+  const votes = Number((text.match(/Votes\s*\+?(\d+)/i) || [])[1] || 0);
+  const profit = Number(((text.match(/\$([\d,]+)\+?\s*(?:profit|after fees)/i) || text.match(/profit[^$]{0,20}\$([\d,]+)/i) || [])[1] || "0").replace(/,/g, ""));
+  let score = pct + Math.min(votes, 100) * 0.6 + Math.min(profit, 200) * 0.2;
+  if (/Good buy|Flip\b|price error|Under your price/i.test(text)) score += 45;
+  else if (/sold for about/i.test(text)) score += 25;
+  const bonus = Number(((text.match(/\$([\d,]{3,})\s*(?:bonus|cash back|sign[- ]?up)/i) || [])[1] || "0").replace(/,/g, ""));
+  if (bonus >= 200) score += 50;
+  if (String(src) === FREEBIES_CHANNEL || /\bsample\b|sticker|poster|calendar|seeds/i.test(text)) score -= 40;   // freebies are a weak ad for a paid server
+  return score;
+}
 async function queuePreview(env, embed, src) {
   if (!env.SUBS || !embed?.title || !/^\d+$/.test(PREVIEW_CHANNEL)) return;
   const q = ((await env.SUBS.get("preview:q", "json")) || []).filter((r) => r.x > Date.now() - 36 * 3600e3);
@@ -1391,8 +1410,11 @@ async function postPreview(env, when) {
   const q = (await env.SUBS.get("preview:q", "json")) || [];
   const used = (await env.SUBS.get(`preview:src:${day}`, "json")) || [];
   const ready = q.filter((r) => r.x < Date.now() - PREVIEW_DELAY_H * 3600e3);
-  const pickIt = ready.find((r) => !used.includes(r.s)) || ready[0];
-  if (!pickIt) return "nothing old enough";
+  // show the strongest find of the batch, not just the oldest; skip the slot when nothing is good enough
+  const ranked = ready.map((r) => ({ r, score: previewScore(r.e, r.s) + (used.includes(r.s) ? 0 : 10) }))
+    .filter((x) => x.score >= PREVIEW_MIN_SCORE).sort((a, b) => b.score - a.score);
+  const pickIt = ranked[0]?.r;
+  if (!pickIt) return ready.length ? "nothing good enough" : "nothing old enough";
   const res = await botPost(env, PREVIEW_CHANNEL, {
     content: "👀 **Free preview**: one of today's Aurix finds.",
     embeds: [previewEmbed(pickIt.e)],
