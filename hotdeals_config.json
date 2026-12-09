@@ -62,7 +62,7 @@
    "max_age_hours": 72,
    "max_posts": 4,
    "gpu": {
-    "_help": "A card is posted only if it is a single graphics card at or under good_price for its model (open-box/refurb must be 15% lower still), OR it resells on eBay for min_flip_profit or more after fees and shipping. good_price is the low end of what each model sells for new right now; edit as the market moves. Models not listed need unknown_min_thumbs votes.",
+    "_help": "A card is posted only if it is a single graphics card at or under good_price for its model (open-box/refurb must be 15% lower still), OR it resells on eBay for min_flip_profit or more after fees and shipping. good_price is the low end of what each model sells for new right now; edit as the market moves. Models not listed need unknown_min_thumbs votes. scarce = hard-to-find models that are posted whenever a bare card is in stock (deals up to scarce_within x good_price; restocks at any price). PC builds and laptops are posted only with pc_min_votes community votes.",
     "good_price": {
      "RTX 5090": 3000,
      "RTX 5080": 1300,
@@ -90,7 +90,14 @@
     "comp_listings": 15,
     "comp_days": 5,
     "max_checked": 25,
-    "ebay": true
+    "ebay": true,
+    "scarce": [
+     "RTX 5090",
+     "RTX 5080",
+     "RTX 5070 Ti"
+    ],
+    "scarce_within": 1.45,
+    "pc_min_votes": 15
    }
   },
   {

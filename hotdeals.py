@@ -126,6 +126,9 @@ def gpu_grade(hits, g, dry=False):
     cands = []
     for d in hits:
         title, price = d["title"], _price(d["title"])
+        if price and GPU_WHOLE_PC.search(title) and d["score"] >= g.get("pc_min_votes", 15):
+            cands.append((d, price, None, [], [], False, None))    # a PC build only when the community rates it a real deal
+            continue
         if not price or GPU_NOT_A_CARD.search(title) or GPU_WHOLE_PC.search(title):
             print(f"  [skip] {title[:70]}: no price or not a bare card")
             continue
@@ -140,7 +143,8 @@ def gpu_grade(hits, g, dry=False):
         ceiling = good_price.get(model.lower())
         if ceiling and opened:
             ceiling *= g.get("opened_factor", 0.85)             # open-box / refurb has to be cheaper still
-        if ceiling and price > ceiling * g.get("lookup_within", 1.2):
+        scarce = model.lower() in [m.lower() for m in g.get("scarce", [])]
+        if ceiling and price > ceiling * (g.get("scarce_within", 1.45) if scarce else g.get("lookup_within", 1.2)):
             print(f"  [skip] {title[:70]}: ${price:,.0f} is well over the ${ceiling:,.0f} good price for {model}")
             continue
         cands.append((d, price, model, must, no, opened, ceiling))
@@ -157,7 +161,7 @@ def gpu_grade(hits, g, dry=False):
     for d, price, model, must, no, opened, ceiling in cands:
         fields, good, flip = [], False, False
         if model is None:
-            fields.append({"name": "Why it's here", "value": f"Older card, {d['score']:+d} community votes", "inline": False})
+            fields.append({"name": "Why it's here", "value": f"Top-voted deal, {d['score']:+d} community votes", "inline": False})
             good = True
         if ceiling and price <= ceiling:
             good = True
@@ -170,6 +174,9 @@ def gpu_grade(hits, g, dry=False):
             fields.append({"name": f"Sells {'used' if opened else 'new'} on eBay",
                            "value": f"~${cp['median']:,.0f} ({cp['count']} recent sales) · "
                                     f"{'+' if net >= 0 else '−'}${abs(net):,.0f} after fees + shipping", "inline": False})
+        if model and not good and model.lower() in [m.lower() for m in g.get("scarce", [])]:
+            good = True          # sells out everywhere: worth knowing it is buyable even above the good price
+            fields.append({"name": "Hard to find", "value": f"{model} in stock · good price is about ${ceiling:,.0f}", "inline": False})
         if good or flip:
             if flip:
                 fields.insert(0, {"name": "Flip", "value": "Resells for a profit at this price", "inline": True})
@@ -196,6 +203,8 @@ def gpu_restock_ok(title, price):
         return False
     if GPU_OPENED.search(title):
         ceiling *= g.get("opened_factor", 0.85)
+    if (model or "").lower() in [m.lower() for m in g.get("scarce", [])]:
+        return True                       # 5080s and the like sell out: any restock of the bare card is worth a ping
     return price is None or price <= ceiling
 
 
@@ -206,7 +215,7 @@ def embed(d, feed, now, extra=None):
         fields.append({"name": "Price", "value": p, "inline": True})
     if d["store"]:
         fields.append({"name": "Store", "value": d["store"], "inline": True})
-    fields.append({"name": "Thumbs", "value": f"{d['score']:+d}", "inline": True})
+    fields.append({"name": "Votes", "value": f"{d['score']:+d}", "inline": True})
     if extra and extra.get("fields"):
         fields += extra["fields"]
     elif extra:
@@ -220,8 +229,7 @@ def embed(d, feed, now, extra=None):
         "description": desc,
         "color": int(str(feed.get("color", "0xF59E0B")), 16),
         "fields": fields,
-        "footer": {"text": "Community-voted deal via Slickdeals · prices change fast"
-                   + (" · set info: Brickset" if extra and extra.get("info") else "")
+        "footer": {"text": "Community-voted deal · prices change fast"
                    + (" · only cards at a good price are posted" if feed.get("gpu") else "")},
         "timestamp": (d["when"] or now).isoformat(),
     }

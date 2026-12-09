@@ -88,7 +88,7 @@ def build_embed(d, home):
         "url": d["link"],
         "description": "\n".join(lines),
         "color": 0x0EA5E9 if not home else 0xFACC15,
-        "footer": {"text": f"{d['source']} · fares change fast, book soon and check the dates"},
+        "footer": {"text": "Fares change fast, book soon and check the dates"},
     }
     if d.get("when"):
         e["timestamp"] = d["when"].isoformat()

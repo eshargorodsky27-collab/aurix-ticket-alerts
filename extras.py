@@ -98,7 +98,7 @@ def run_bank(cfg, P):
                    "description": it["desc"] + f"\n\n[Full details and how to qualify]({it['link']})",
                    "fields": [{"name": "Type", "value": "Bank account bonus" if kind == "bank" else "Credit card bonus", "inline": True}]
                    + ([{"name": "Bonus", "value": amount.group(0), "inline": True}] if amount else []),
-                   "footer": {"text": "Source: Doctor of Credit · 18+ · read the terms before you apply · not financial advice"}}
+                   "footer": {"text": "18+ · read the terms before you apply · not financial advice"}}
             if P.post("bank", it["id"], c["channel_id"], emb):
                 n += 1
     print(f"[bank] posted {n}")
@@ -123,7 +123,7 @@ def run_class(cfg, P):
         emb = {"title": "⚖️ " + it["title"][:240], "url": it["link"], "color": 0xF59E0B,
                "description": f"**What it's for:** {it['desc']}\n\n[Who qualifies and how to file a claim]({it['link']})",
                "fields": fields,
-               "footer": {"text": "Source: Top Class Actions · only claim if you truly qualify"}}
+               "footer": {"text": "Only claim if you truly qualify"}}
         if P.post("class", it["id"], c["channel_id"], emb):
             n += 1
     print(f"[class] posted {n}")
@@ -264,7 +264,7 @@ def run_tcg(cfg, P):
         parts.append("**📉 Dropping**\n" + "\n".join(line(x) for x in down))
     emb = {"title": f"🎴 Pokémon price movers · {NOW.strftime('%b %d')}", "color": 0xEF4444,
            "description": "\n\n".join(parts)[:4000],
-           "footer": {"text": "TCGplayer market price vs yesterday (data via TCGCSV) · newest sets · prices can swing back"}}
+           "footer": {"text": "Market price vs yesterday · newest sets · prices can swing back"}}
     P.post("tcg", today, c["channel_id"], emb)
     print(f"[tcg] {len(movers)} movers")
 
@@ -329,7 +329,7 @@ def run_lego(cfg, P):
     emb = {"title": f"🧱 LEGO sets retiring in the next {c.get('within_days', 90)} days", "color": 0xFACC15,
            "description": "Sets often climb in price after LEGO stops selling them. Buy at or under retail while you can.\n\n"
                           + "\n".join(lines)[:3800],
-           "footer": {"text": "Dates and prices from Brickset / LEGO.com (US) · retirement dates can move"}}
+           "footer": {"text": "US retail prices · retirement dates can move"}}
     P.post("lego", week, c["channel_id"], emb)
     print(f"[lego] {len(soon)} sets retiring soon")
 
@@ -392,51 +392,89 @@ def run_ebay(cfg, P):
 
 
 # ---------------------------------------------------------------- ticket resale prices
+def _ticket_events(c, cid, P):
+    """Upcoming events with resale prices: SeatGeek's own API when the key is set, otherwise the scraper."""
+    out = []
+    if cid:
+        for name in (load_json("watchlist.json", {}).get("names") or [])[: c.get("max_artists", 25)]:
+            try:
+                q = urllib.parse.urlencode({"client_id": cid, "q": name, "per_page": 15, "sort": "datetime_utc.asc", "venue.country": "US"})
+                events = get_json("https://api.seatgeek.com/2/events?" + q).get("events", [])
+            except Exception as e:
+                print(f"[warn] tickets {name}: {e}")
+                continue
+            time.sleep(0.4)
+            for e in events:
+                st, v = e.get("stats") or {}, e.get("venue") or {}
+                out.append({"id": str(e["id"]), "title": e.get("short_title") or e.get("title") or name, "url": e.get("url"),
+                            "low": st.get("lowest_price"), "avg": st.get("average_price"), "cnt": st.get("listing_count") or 0,
+                            "when": (e.get("datetime_local") or "")[:10],
+                            "venue": f"{v.get('name', '?')}, {v.get('city', '')} {v.get('state', '')}"})
+        return out
+    if not os.environ.get("APIFY_TOKEN"):
+        print("[tickets] skipped: no SeatGeek key and no APIFY_TOKEN")
+        return None
+    if time.time() - P.state.get("tickets_at", 0) < c.get("scrape_hours", 12) * 3600:
+        print("[tickets] checked recently, next look later today")
+        return None
+    from apify_util import run_actor
+    P.state["tickets_at"] = int(time.time())
+    for srch in c.get("searches", [{"query": "concert", "taxonomy": "concert"}, {"query": "nba", "taxonomy": "sports"}]):
+        inp = {"mode": "search", "searchType": "events", "query": srch["query"], "sort": "score.desc",
+               "dateFrom": NOW.date().isoformat(), "dateTo": (NOW.date() + timedelta(days=c.get("days_ahead", 120))).isoformat(),
+               "maxItems": c.get("max_per_search", 40)}
+        if srch.get("taxonomy"):
+            inp["taxonomy"] = srch["taxonomy"]
+        try:
+            rows = run_actor("abotapi/seatgeek-events-scraper", inp, timeout=240)
+        except Exception as e:
+            print(f"[warn] tickets '{srch['query']}': {str(e)[:160]}")
+            continue
+        for r in rows:
+            eid = r.get("eventId") or r.get("recordId")
+            if not eid:
+                continue
+            out.append({"id": str(eid), "title": r.get("shortTitle") or r.get("title") or "Event", "url": r.get("url"),
+                        "low": r.get("lowestPrice"), "avg": r.get("averagePrice") or r.get("medianPrice"),
+                        "cnt": r.get("listingCount") or r.get("ticketCount"),
+                        "when": str(r.get("startDateTimeLocal") or "")[:10],
+                        "venue": f"{r.get('venueName') or '?'}, {r.get('venueCity') or ''} {r.get('venueState') or ''}"})
+    return out
+
+
 def run_tickets(cfg, P):
     c = cfg["tickets"]
-    cid = os.environ.get("SEATGEEK_CLIENT_ID", "")
-    if not cid:
-        return print("[tickets] skipped: SEATGEEK_CLIENT_ID not set")
-    names = (load_json("watchlist.json", {}).get("names") or [])[: c.get("max_artists", 25)]
+    events = _ticket_events(c, os.environ.get("SEATGEEK_CLIENT_ID", ""), P)
+    if events is None:
+        return
     snap = P.state.setdefault("ticket_prices", {})
     n = 0
-    for name in names:
-        try:
-            q = urllib.parse.urlencode({"client_id": cid, "q": name, "per_page": 15, "sort": "datetime_utc.asc", "venue.country": "US"})
-            events = get_json("https://api.seatgeek.com/2/events?" + q).get("events", [])
-        except Exception as e:
-            print(f"[warn] tickets {name}: {e}")
+    for e in events:
+        low, avg, cnt, eid = e["low"], e["avg"], e["cnt"], e["id"]
+        if not low or (cnt is not None and cnt < c.get("min_listings", 20)):
             continue
-        time.sleep(0.4)
-        for e in events:
-            st = e.get("stats") or {}
-            low, avg, cnt = st.get("lowest_price"), st.get("average_price"), st.get("listing_count") or 0
-            if not low or cnt < c.get("min_listings", 20):
-                continue
-            eid = str(e["id"])
-            old = snap.get(eid)
-            snap[eid] = {"low": low, "t": int(time.time())}
-            if not old or n >= c.get("max_posts", 6):
-                continue
-            pct = (low - old["low"]) / old["low"] * 100
-            if abs(pct) < c.get("min_pct", 20) or abs(low - old["low"]) < c.get("min_change", 15):
-                continue
-            v = e.get("venue") or {}
-            when = (e.get("datetime_local") or "")[:10]
-            emb = {"title": ("📈 " if pct > 0 else "📉 ") + e.get("short_title", e.get("title", name))[:230], "url": e.get("url"),
-                   "color": 0x22C55E if pct > 0 else 0xEF4444,
-                   "description": f"Cheapest resale ticket went from **${old['low']:,.0f}** to **${low:,.0f}** ({pct:+.0f}%).\n"
-                                  + ("Prices are climbing: good sign if you're holding tickets." if pct > 0 else "Prices are falling: careful if you planned to flip this one.")
-                                  + f"\n[See listings]({e.get('url')})",
-                   "fields": [{"name": "Date", "value": when or "?", "inline": True},
-                              {"name": "Venue", "value": f"{v.get('name', '?')}, {v.get('city', '')} {v.get('state', '')}"[:100], "inline": True},
-                              {"name": "Average / listings", "value": f"${avg:,.0f} · {cnt}" if avg else str(cnt), "inline": True}],
-                   "footer": {"text": "Resale prices from SeatGeek, fees not included · pairs with #presale-alerts"}}
-            if P.post("tickets", f"{eid}:{NOW.strftime('%Y-%m-%d')}", c["channel_id"], emb):
-                n += 1
+        cnt = cnt or 0
+        old = snap.get(eid)
+        snap[eid] = {"low": low, "t": int(time.time())}
+        if not old or n >= c.get("max_posts", 6):
+            continue
+        pct = (low - old["low"]) / old["low"] * 100
+        if abs(pct) < c.get("min_pct", 20) or abs(low - old["low"]) < c.get("min_change", 15):
+            continue
+        emb = {"title": ("📈 " if pct > 0 else "📉 ") + e["title"][:230], "url": e["url"],
+               "color": 0x22C55E if pct > 0 else 0xEF4444,
+               "description": f"Cheapest resale ticket went from **${old['low']:,.0f}** to **${low:,.0f}** ({pct:+.0f}%).\n"
+                              + ("Prices are climbing: good sign if you're holding tickets." if pct > 0 else "Prices are falling: careful if you planned to flip this one.")
+                              + f"\n[See listings]({e['url']})",
+               "fields": [{"name": "Date", "value": e["when"] or "?", "inline": True},
+                          {"name": "Venue", "value": e["venue"][:100], "inline": True},
+                          {"name": "Average / listings", "value": (f"${avg:,.0f}" + (f" · {cnt}" if cnt else "")) if avg else (str(cnt) if cnt else "?"), "inline": True}],
+               "footer": {"text": "Resale prices, fees not included · pairs with #presale-alerts"}}
+        if P.post("tickets", f"{eid}:{NOW.strftime('%Y-%m-%d')}", c["channel_id"], emb):
+            n += 1
     for k in [k for k, v in snap.items() if v["t"] < time.time() - 21 * 86400]:
         del snap[k]
-    print(f"[tickets] tracking {len(snap)} events, posted {n}")
+    print(f"[tickets] {len(events)} events read, tracking {len(snap)}, posted {n}")
 
 
 RUNNERS = {"bank": run_bank, "class": run_class, "gov": run_gov, "tcg": run_tcg, "lego": run_lego, "ebay": run_ebay, "tickets": run_tickets}

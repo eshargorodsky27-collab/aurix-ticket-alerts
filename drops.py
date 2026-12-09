@@ -145,7 +145,7 @@ def sneaker_embed(r, today=False, hype=None):
         "title": f"{head} · {first(r, 'name', default='Sneaker release')}"[:256],
         "description": "\n".join(lines),
         "color": 0xF97316 if hot else (0xEC4899 if not today else 0xEF4444),
-        "footer": {"text": f"{first(r, 'brand', default='')} · release info via {first(r, 'source', default='SoleRetriever')}"},
+        "footer": {"text": f"{first(r, 'brand', default='')} · release dates can move"},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
     if first(r, "url"):
