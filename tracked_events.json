@@ -1,0 +1,10 @@
+{
+ "_note": "Events the server owner tracks. q = teams/artist or a SeatGeek event link; seats = any, floor, lower, middle, upper or suite; qty = seats together; max = ping at or under this price each; user = Discord user ID to ping (optional). Members add their own with /track.",
+ "events": [
+  {
+   "q": "76ers pistons",
+   "seats": "floor",
+   "qty": 2
+  }
+ ]
+}

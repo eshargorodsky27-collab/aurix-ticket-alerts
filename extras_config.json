@@ -271,5 +271,15 @@
     "min_listings": 20,
     "min_pct": 20,
     "min_change": 15
+  },
+  "track": {
+    "channel_id": "1580083704422727842",
+    "hours": 6,
+    "hours_soon": 2.5,
+    "max_lookups": 12,
+    "first_rows": 300,
+    "rows": 60,
+    "rows_any": 120,
+    "min_pct": 8
   }
 }

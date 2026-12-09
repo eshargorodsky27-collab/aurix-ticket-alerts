@@ -99,7 +99,24 @@ const PRICE_ACTOR = "caffein.dev~ebay-sold-listings";
 const PRICE_PER_DAY = 8;          // lookups per member per day (each costs ~$0.06)
 const RECAP_CHANNEL = "1579181490657300510"; // #wins
 
-const COMMANDS = [ALERT_CMD, PRICE_CMD, FLIP_CMD, {
+const COMMANDS = [{
+  name: "track",
+  description: "Track ticket prices for one event, by seating area",
+  options: [
+    { type: 1, name: "add", description: "Track an event, e.g. 76ers vs pistons", options: [
+      { type: 3, name: "event", description: "Teams or artist (add the date if there are several), or a SeatGeek event link", required: true, max_length: 150 },
+      { type: 3, name: "seats", description: "Which seats you care about (default: any)", required: false,
+        choices: [{ name: "Any seat", value: "any" }, { name: "Floor / courtside / pit", value: "floor" }, { name: "Lower level", value: "lower" },
+          { name: "Middle / club level", value: "middle" }, { name: "Upper level", value: "upper" }, { name: "Suites / boxes", value: "suite" }] },
+      { type: 10, name: "max_price", description: "Ping me when a seat is at or under this price each, fees included ($)", required: false, min_value: 1 },
+      { type: 4, name: "tickets", description: "How many seats together (default 2)", required: false, min_value: 1, max_value: 8 },
+    ] },
+    { type: 1, name: "list", description: "Show the events you track" },
+    { type: 1, name: "remove", description: "Stop tracking one event", options: [
+      { type: 4, name: "number", description: "Number from /track list", required: true, min_value: 1 },
+    ] },
+  ],
+}, ALERT_CMD, PRICE_CMD, FLIP_CMD, {
   name: "stock",
   description: "Check which stores near you have a product on the shelf",
   options: [
@@ -487,6 +504,39 @@ function describe(a, i) {
   if (a.max) t += ` · under $${a.max}`;
   if (a.pct) t += ` · ${a.pct}%+ off`;
   return t;
+}
+
+const SEAT_NAMES = { any: "any seat", floor: "floor / courtside", lower: "lower level", middle: "middle / club level", upper: "upper level", suite: "suites / boxes" };
+const TRACK_MAX = 3;
+
+async function handleTrack(interaction, env) {
+  if (!env.SUBS) return eph("Tracking isn't set up yet. Tell an admin.");
+  const sub = interaction.data.options?.[0];
+  const opts = Object.fromEntries((sub?.options || []).map((o) => [o.name, o.value]));
+  const user = interaction.member?.user || interaction.user;
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Event tracking is for **Premium** members. Grab Premium in #join-premium.");
+  const all = (await env.SUBS.get("tk:users", "json")) || {};
+  const mine = all[user.id] || [];
+  const line = (t, i) => `**${i + 1}.** ${t.q} · ${SEAT_NAMES[t.seats] || t.seats} · ${t.qty || 2} together${t.max ? ` · ping at $${t.max} or less` : ""}`;
+  if (sub.name === "list") {
+    return eph(mine.length ? "🎟️ **Events you track** (updates land in #ticket-prices):\n" + mine.map(line).join("\n") + "\n\nStop one with `/track remove number:<n>`."
+      : "You aren't tracking any events. Try `/track add event:76ers vs pistons seats:Floor`.");
+  }
+  if (sub.name === "remove") {
+    const n = Number(opts.number) - 1;
+    if (!mine[n]) return eph("No event with that number. Check `/track list`.");
+    const [gone] = mine.splice(n, 1);
+    if (mine.length) all[user.id] = mine; else delete all[user.id];
+    await env.SUBS.put("tk:users", JSON.stringify(all));
+    return eph(`🗑️ Stopped tracking **${gone.q}**.`);
+  }
+  if (mine.length >= TRACK_MAX) return eph(`You can track ${TRACK_MAX} events at a time. Remove one with \`/track remove\` first.`);
+  const q = String(opts.event || "").trim().slice(0, 150);
+  if (q.length < 3) return eph("Tell me the event, e.g. `76ers vs pistons` or a SeatGeek event link.");
+  mine.push({ q, seats: opts.seats || "any", max: opts.max_price || null, qty: opts.tickets || 2, at: Date.now() });
+  all[user.id] = mine;
+  await env.SUBS.put("tk:users", JSON.stringify(all));
+  return eph(`🎟️ Tracking **${q}** (${SEAT_NAMES[opts.seats || "any"]}). The first price check posts in #ticket-prices within a few hours, then you're pinged when the price moves${opts.max_price ? ` or drops to $${opts.max_price}` : ""}. Tracking stops by itself after the event.`);
 }
 
 async function handleAlerts(interaction, env) {
@@ -1517,7 +1567,7 @@ export default {
         headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
         body: JSON.stringify(COMMANDS),
       });
-      return new Response(r.ok ? "/stock, /price, /flip and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+      return new Response(r.ok ? "/stock, /price, /flip, /track and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
     }
     if (request.method === "POST" && url.pathname === "/price-done") {
       return finishPrice(url, request, env);
@@ -1614,6 +1664,17 @@ export default {
       const res = await botPost(env, body.channel, settingsPanel());
       return json({ ok: res.ok, err: res.err, id: res.message?.id });
     }
+    if (request.method === "POST" && url.pathname === "/tk-users") {
+      const body = await signedJson(request, env);
+      if (!body) return new Response("forbidden", { status: 403 });
+      const all = (await env.SUBS.get("tk:users", "json")) || {};
+      for (const [uid, q] of body.done || []) {        // events that are over: drop them
+        all[uid] = (all[uid] || []).filter((t) => t.q !== q);
+        if (!all[uid].length) delete all[uid];
+      }
+      if ((body.done || []).length) await env.SUBS.put("tk:users", JSON.stringify(all));
+      return json({ users: all });
+    }
     if (request.method === "POST" && url.pathname === "/pf-users") {
       const body = await signedJson(request, env);
       if (!body || !PANELS[body.feed]) return new Response("forbidden", { status: 403 });
@@ -1678,6 +1739,9 @@ export default {
     }
     if ((interaction.type === 3 || interaction.type === 5) && String(interaction.data?.custom_id || "").startsWith("lf:")) {
       return handleLocalFlips(interaction, env);
+    }
+    if (interaction.type === 2 && interaction.data.name === "track") {
+      return handleTrack(interaction, env);
     }
     if (interaction.type === 2 && interaction.data.name === "alerts") {
       return handleAlerts(interaction, env);

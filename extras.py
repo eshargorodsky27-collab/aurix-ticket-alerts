@@ -477,7 +477,140 @@ def run_tickets(cfg, P):
     print(f"[tickets] {len(events)} events read, tracking {len(snap)}, posted {n}")
 
 
-RUNNERS = {"bank": run_bank, "class": run_class, "gov": run_gov, "tcg": run_tcg, "lego": run_lego, "ebay": run_ebay, "tickets": run_tickets}
+# ---------------------------------------------------------------- tracked events (price by seating area)
+SEAT_NAMES = {"any": "Any seat", "floor": "Floor / courtside", "lower": "Lower level", "middle": "Middle / club level",
+              "upper": "Upper level", "suite": "Suites / boxes"}
+FLOOR_RE = re.compile(r"floor|court|\bpit\b|\bga\b|general admission|\bfield\b|\bflr\b|riser|\bvip\b|ringside|on ?ice|glass", re.I)
+SUITE_RE = re.compile(r"suite|\bbox\b|loge|lounge|\bclub\b|balcony box|cabana|terrace table", re.I)
+
+
+def seat_tiers(sections):
+    """Sort a venue's section names into floor / lower / middle / upper / suite."""
+    out, levels = {}, set()
+    for sec in sections:
+        m = re.search(r"\d{1,3}", sec)
+        if m and not FLOOR_RE.search(sec) and not SUITE_RE.search(sec):
+            levels.add(max(1, int(m.group(0)) // 100))
+    lo, hi = (min(levels), max(levels)) if levels else (0, 0)
+    for sec in sections:
+        m = re.search(r"\d{1,3}", sec)
+        if FLOOR_RE.search(sec):
+            t = "floor"
+        elif SUITE_RE.search(sec):
+            t = "suite"
+        elif m:
+            lv = max(1, int(m.group(0)) // 100)
+            t = "lower" if lv == lo else "upper" if lv == hi else "middle"
+        else:
+            t = "lower"
+        out[sec] = t
+    return out
+
+
+def run_track(cfg, P):
+    c = cfg.get("track") or {}
+    if not os.environ.get("APIFY_TOKEN"):
+        return print("[track] skipped: APIFY_TOKEN not set")
+    from apify_util import run_actor, worker_call
+    st = P.state.setdefault("track_events", {})
+    res = worker_call("/tk-users", {}) or {}
+    wants = [(uid, t) for uid, ts in (res.get("users") or {}).items() for t in ts]
+    wants += [(str(t.get("user") or ""), t) for t in load_json("tracked_events.json", {}).get("events", [])]
+    by_q = {}
+    for uid, t in wants:
+        by_q.setdefault(re.sub(r"\s+", " ", t["q"].strip().lower()), []).append((uid, t))
+    done, looked = [], 0
+    for q, group in by_q.items():
+        ev = st.setdefault(q, {"t": 0, "last": {}})
+        if ev.get("when") and ev["when"] < NOW.isoformat():            # event is over
+            done += [[uid, t["q"]] for uid, t in group if uid]
+            st.pop(q, None)
+            continue
+        soon = ev.get("when") and ev["when"] < (NOW + timedelta(hours=36)).isoformat()
+        if time.time() - ev["t"] < (c.get("hours_soon", 2.5) if soon else c.get("hours", 6)) * 3600 or looked >= c.get("max_lookups", 12):
+            continue
+        looked += 1
+        first = not ev.get("id")
+        tiers_wanted = {t.get("seats", "any") for _, t in group}
+        inp = {"includeListings": True, "maxResults": c.get("first_rows", 300)}
+        if first:
+            m = re.search(r"https?://\S*seatgeek\.com/\S+", group[0][1]["q"])
+            inp.update({"eventUrl": m.group(0)} if m else {"query": q})
+        else:
+            inp["eventId"] = ev["id"]
+            secs = [s for s, t in (ev.get("sections") or {}).items() if t in tiers_wanted]
+            if "any" not in tiers_wanted and secs:      # later checks only pull the sections people asked for
+                inp.update({"maxResults": c.get("rows", 60), "listingFilters": {"sections": secs[:80], "sort": "price"}})
+            else:
+                inp.update({"maxResults": c.get("rows_any", 120), "listingFilters": {"sort": "price"}})
+        try:
+            rows = [r for r in run_actor("lentic_clockss/seatgeek-scraper", inp, timeout=240) if r.get("rowType") == "listing" or r.get("section")]
+        except Exception as e:
+            print(f"[warn] track '{q}': {str(e)[:160]}")
+            continue
+        ev["t"] = int(time.time())
+        if first:
+            up = sorted({(str(r.get("datetimeUtc") or ""), str(r.get("eventId"))) for r in rows if str(r.get("datetimeUtc") or "") >= NOW.isoformat()[:19]})
+            if not up:
+                print(f"[track] '{q}': no upcoming event with listings found")
+                continue
+            ev["when"], ev["id"] = up[0]
+            one = next(r for r in rows if str(r.get("eventId")) == ev["id"])
+            ev.update({"title": one.get("title") or q.title(), "venue": one.get("venueName") or "",
+                       "url": re.sub(r"[?#].*$", "", str(one.get("url") or "")) or None})
+        rows = [r for r in rows if str(r.get("eventId")) == ev["id"]]
+        if first or not ev.get("sections"):
+            ev["sections"] = seat_tiers(sorted({str(r.get("section") or "").strip() for r in rows if r.get("section")}))
+        best = {}                                        # tier -> {qty needed -> cheapest listing}
+        for r in rows:
+            price = r.get("priceWithFees") or r.get("price")
+            sec = str(r.get("section") or "").strip()
+            if not price or not sec:
+                continue
+            tier = ev["sections"].get(sec) or seat_tiers([sec])[sec]
+            for tk in (tier, "any"):
+                for n in range(1, 9):
+                    if (r.get("quantity") or 1) >= n and (n in (r.get("splitQuantities") or [n]) or (r.get("quantity") or 1) == n):
+                        cur = best.setdefault(tk, {}).get(n)
+                        if not cur or price < cur[0]:
+                            best[tk][n] = (float(price), sec, str(r.get("row") or ""))
+        when = ev["when"][:10]
+        for uid, t in group:
+            tier, n = t.get("seats", "any"), int(t.get("qty") or 2)
+            hit = (best.get(tier) or {}).get(n)
+            key = f"{tier}:{n}"
+            old = ev["last"].get(key)
+            if not hit:
+                if first:
+                    print(f"[track] '{q}': no {tier} seats listed for {n} together")
+                continue
+            price, sec, row = hit
+            ev["last"][key] = price
+            pct = (price - old) / old * 100 if old else 0
+            under = t.get("max") and price <= float(t["max"]) and not (old and old <= float(t["max"]))
+            if old and abs(pct) < c.get("min_pct", 8) and not under:
+                continue
+            others = [f"{SEAT_NAMES[k]}: **${v[n][0]:,.0f}**" for k, v in best.items() if k not in (tier, "any") and n in v]
+            head = "🎟️ Now tracking" if not old else ("🎯 Under your price" if under else "📉 Price drop" if pct < 0 else "📈 Price up")
+            emb = {"title": f"{head} · {ev['title']}"[:250], "url": ev.get("url"),
+                   "color": 0x3B82F6 if not old else 0x22C55E if (pct < 0 or under) else 0xEF4444,
+                   "description": f"Cheapest **{SEAT_NAMES[tier].lower()}** for {n} together: **${price:,.0f} each** with fees"
+                                  + (f" (was ${old:,.0f}, {pct:+.0f}%)" if old else "") + f"\nSection {sec}" + (f", row {row}" if row else "")
+                                  + (f"\n[See the listings]({ev['url']})" if ev.get("url") else ""),
+                   "fields": [{"name": "Date", "value": when, "inline": True}, {"name": "Venue", "value": (ev.get("venue") or "?")[:100], "inline": True}]
+                             + ([{"name": "Other areas", "value": " · ".join(others)[:1000], "inline": False}] if others else []),
+                   "footer": {"text": "Resale price per ticket, fees included · stop with /track remove"}}
+            if P.dry:
+                print(f"[dry] track: {emb['title']} | {emb['description'][:120]}")
+            elif bot_post(c.get("channel_id") or cfg["tickets"]["channel_id"], emb, users=[uid] if uid else None):
+                P.sent += 1
+                time.sleep(1.2)
+    if done:
+        worker_call("/tk-users", {"done": done})
+    print(f"[track] {len(by_q)} events tracked, {looked} checked")
+
+
+RUNNERS = {"bank": run_bank, "class": run_class, "gov": run_gov, "tcg": run_tcg, "lego": run_lego, "ebay": run_ebay, "tickets": run_tickets, "track": run_track}
 
 
 def main():
@@ -497,7 +630,7 @@ def main():
             print(f"[error] {name}: {type(e).__name__}: {e}")
     cut = time.time() - 60 * 86400
     for feed, seen in state.items():
-        if feed != "ticket_prices" and isinstance(seen, dict):
+        if feed not in ("ticket_prices", "track_events") and isinstance(seen, dict):
             for k in [k for k, v in seen.items() if isinstance(v, int) and v < cut]:
                 del seen[k]
     if not a.dry_run:
