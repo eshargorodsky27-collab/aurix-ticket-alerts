@@ -128,7 +128,7 @@
   },
   "ebay": {
     "channel_id": "1580083682226733056",
-    "max_posts": 6,
+    "max_posts": 8,
     "max_ratio": 0.8,
     "min_listings": 12,
     "min_feedback": 20,
@@ -303,9 +303,677 @@
         "min": 80,
         "max": 250,
         "new": true
+      },
+      {
+        "q": "2023 Prizm Victor Wembanyama 136 PSA 10",
+        "must": [
+          "wembanyama",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 40,
+        "max": 1500,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2020 Prizm Anthony Edwards 258 PSA 10",
+        "must": [
+          "edwards",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 40,
+        "max": 1500,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2018 Prizm Luka Doncic 280 PSA 10",
+        "must": [
+          "doncic",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 100,
+        "max": 3000,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2025 Topps Chrome Cooper Flagg PSA 10",
+        "must": [
+          "flagg",
+          "chrome",
+          "psa 10"
+        ],
+        "min": 30,
+        "max": 1500,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2018 Topps Update Shohei Ohtani US1 PSA 10",
+        "must": [
+          "ohtani",
+          "update",
+          "psa 10"
+        ],
+        "min": 50,
+        "max": 2000,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2024 Topps Chrome Update Paul Skenes PSA 10",
+        "must": [
+          "skenes",
+          "chrome",
+          "psa 10"
+        ],
+        "min": 30,
+        "max": 1500,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2024 Prizm Jayden Daniels PSA 10",
+        "must": [
+          "daniels",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 30,
+        "max": 1200,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2024 Prizm Caleb Williams PSA 10",
+        "must": [
+          "williams",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 30,
+        "max": 1200,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2020 Prizm Justin Herbert 325 PSA 10",
+        "must": [
+          "herbert",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 40,
+        "max": 1500,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "2024 Prizm WNBA Caitlin Clark PSA 10",
+        "must": [
+          "clark",
+          "prizm",
+          "psa 10"
+        ],
+        "min": 40,
+        "max": 2000,
+        "conditions": "2750",
+        "card": true,
+        "exclude": []
+      },
+      {
+        "q": "Charizard ex 199 151 PSA 10",
+        "must": [
+          "charizard",
+          "199",
+          "psa 10"
+        ],
+        "min": 80,
+        "max": 1500,
+        "conditions": "2750",
+        "exclude": [
+          "japanese",
+          "korean",
+          "chinese",
+          "psa 9",
+          "cgc",
+          "bgs",
+          "lot\\b"
+        ]
+      },
+      {
+        "q": "Umbreon VMAX 215 Evolving Skies PSA 10",
+        "must": [
+          "umbreon",
+          "215",
+          "psa 10"
+        ],
+        "min": 300,
+        "max": 5000,
+        "conditions": "2750",
+        "exclude": [
+          "japanese",
+          "korean",
+          "chinese",
+          "psa 9",
+          "cgc",
+          "bgs",
+          "lot\\b"
+        ]
+      },
+      {
+        "q": "TI-84 Plus CE graphing calculator",
+        "must": [
+          "ti-84",
+          "ce"
+        ],
+        "min": 40,
+        "max": 160,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b"
+        ]
+      },
+      {
+        "q": "Fluke 87V multimeter",
+        "must": [
+          "fluke",
+          "87"
+        ],
+        "min": 120,
+        "max": 500,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "leads"
+        ]
+      },
+      {
+        "q": "Shure SM7B microphone",
+        "must": [
+          "shure",
+          "sm7b"
+        ],
+        "min": 150,
+        "max": 450,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "clone",
+          "sm7db"
+        ]
+      },
+      {
+        "q": "Garmin Fenix 7 Pro",
+        "must": [
+          "garmin",
+          "fenix",
+          "7"
+        ],
+        "min": 200,
+        "max": 900,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b"
+        ]
+      },
+      {
+        "q": "Garmin Forerunner 965",
+        "must": [
+          "garmin",
+          "965"
+        ],
+        "min": 200,
+        "max": 650,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b"
+        ]
+      },
+      {
+        "q": "DJI Mini 4 Pro drone",
+        "must": [
+          "dji",
+          "mini 4"
+        ],
+        "min": 350,
+        "max": 1200,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "propeller",
+          "controller"
+        ]
+      },
+      {
+        "q": "DJI Osmo Pocket 3",
+        "must": [
+          "osmo",
+          "pocket 3"
+        ],
+        "min": 250,
+        "max": 800,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b"
+        ]
+      },
+      {
+        "q": "Sony WH-1000XM5 headphones",
+        "must": [
+          "sony",
+          "xm5"
+        ],
+        "min": 120,
+        "max": 400,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "ear pads",
+          "earpads"
+        ]
+      },
+      {
+        "q": "Fujifilm X100V camera",
+        "must": [
+          "fujifilm",
+          "x100v"
+        ],
+        "min": 700,
+        "max": 2200,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "hood",
+          "filter",
+          "grip"
+        ]
+      },
+      {
+        "q": "Sony a6400 camera body",
+        "must": [
+          "sony",
+          "6400"
+        ],
+        "min": 400,
+        "max": 1100,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "cage",
+          "grip"
+        ]
+      },
+      {
+        "q": "Breville Barista Express espresso machine",
+        "must": [
+          "breville",
+          "barista"
+        ],
+        "min": 200,
+        "max": 700,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "portafilter",
+          "tamper",
+          "basket"
+        ]
+      },
+      {
+        "q": "Vitamix 5200 blender",
+        "must": [
+          "vitamix",
+          "5200"
+        ],
+        "min": 120,
+        "max": 450,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "container",
+          "pitcher",
+          "lid",
+          "base"
+        ]
+      },
+      {
+        "q": "Scotty Cameron Newport 2 putter",
+        "must": [
+          "scotty",
+          "newport"
+        ],
+        "min": 200,
+        "max": 700,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "headcover",
+          "head cover",
+          "grip",
+          "shaft"
+        ]
+      },
+      {
+        "q": "Bushnell Pro X3 rangefinder",
+        "must": [
+          "bushnell",
+          "x3"
+        ],
+        "min": 200,
+        "max": 600,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b"
+        ]
+      },
+      {
+        "q": "Milwaukee M18 5.0 battery 2 pack",
+        "must": [
+          "milwaukee",
+          "m18",
+          "5.0"
+        ],
+        "min": 70,
+        "max": 260,
+        "new": true,
+        "exclude": [
+          "charger only",
+          "adapter",
+          "compatible",
+          "replacement",
+          "for milwaukee",
+          "generic"
+        ]
+      },
+      {
+        "q": "Strymon BigSky reverb pedal",
+        "must": [
+          "strymon",
+          "bigsky"
+        ],
+        "min": 250,
+        "max": 600,
+        "exclude": [
+          "case\\b",
+          "cover",
+          "strap",
+          "band\\b",
+          "charger",
+          "cable",
+          "mount",
+          "bag\\b",
+          "lens cap",
+          "battery only",
+          "skin",
+          "protector",
+          "stand\\b",
+          "holder",
+          "adapter",
+          "box\\b",
+          "mx"
+        ]
       }
     ],
-    "_help": "A listing is posted only if it is a complete, working item (titles with 'only', 'issue', 'parts' and similar are dropped from both sides of the comparison) and its shipped price is at most max_ratio x the 25th-percentile asking price of matching Buy It Now listings. Buy It Now only: auctions and sports cards are not covered."
+    "_help": "A listing is posted only if it is a complete, working item (titles with 'only', 'issue', 'parts' and similar are dropped from both sides of the comparison) and its shipped price is at most max_ratio x the 25th-percentile asking price of matching Buy It Now listings. Buy It Now only: auctions and sports cards are not covered. card=true adds card_exclude (parallels, autos, other grades) so only base copies of the same card and grade are compared; conditions 2750 = graded card.",
+    "card_exclude": [
+      "auto",
+      "autograph",
+      "signed",
+      "patch",
+      "relic",
+      "silver",
+      "holo",
+      "refractor",
+      "mojo",
+      "wave",
+      "shimmer",
+      "sparkle",
+      "choice",
+      "fast break",
+      "disco",
+      "hyper",
+      "pulsar",
+      "cracked ice",
+      "\\bred\\b",
+      "\\bblue\\b",
+      "\\bgreen\\b",
+      "\\bgold\\b",
+      "orange",
+      "purple",
+      "pink",
+      "\\bblack\\b",
+      "neon",
+      "numbered",
+      "/\\d{1,4}\\b",
+      "\\bssp\\b",
+      "\\bsp\\b",
+      "variation",
+      "image var",
+      "insert",
+      "reprint",
+      "\\brp\\b",
+      "digital",
+      "lot\\b",
+      "psa 9",
+      "psa 8",
+      "bgs",
+      "sgc",
+      "cgc",
+      "tag ",
+      "qualifier",
+      "\\(oc\\)",
+      "\\boc\\b"
+    ]
   },
   "tickets": {
     "channel_id": "1580083704422727842",

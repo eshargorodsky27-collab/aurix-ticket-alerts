@@ -363,10 +363,10 @@ def run_ebay(cfg, P):
     total = lambda i: float(i["price"]["value"]) + float(((i.get("shippingOptions") or [{}])[0].get("shippingCost") or {}).get("value") or 0)
     n = 0
     for s in c["searches"]:
-        cond = "conditionIds:{1000}" if s.get("new") else "conditionIds:{3000}"
+        cond = "conditionIds:{%s}" % (s.get("conditions") or ("1000" if s.get("new") else "3000"))   # 2750 = graded card, 4000 = raw card
         flt = f"buyingOptions:{{FIXED_PRICE}},{cond},price:[{s['min']}..{s['max']}],priceCurrency:USD,itemLocationCountry:US"
         must = [w.lower() for w in s.get("must", s["q"].split())]
-        bad = re.compile("|".join(c["exclude"] + s.get("exclude", [])), re.I)
+        bad = re.compile("|".join(c["exclude"] + s.get("exclude", []) + (c.get("card_exclude", []) if s.get("card") else [])), re.I)
         ok = lambda i: all(w in i["title"].lower() for w in must) and not bad.search(i["title"])
         try:
             market = [i for i in get_json(api + urllib.parse.urlencode({"q": s["q"], "filter": flt, "limit": 100}), H).get("itemSummaries", []) if ok(i)]
