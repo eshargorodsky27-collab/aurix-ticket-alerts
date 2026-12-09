@@ -265,6 +265,9 @@ def main():
         print(worker_call("/lf-panel", {"pin": True}))
         return
     cfg = load_json("localflips_config.json", {})
+    if cfg.get("paused") and not args.panel:
+        print("[info] Local flips (Facebook Marketplace) is paused: set \"paused\": false in localflips_config.json to turn it back on")
+        return
     state = load_json("localflips_state.json", {"posted": {}})
     geo = load_json(GEO, {})
     users = (worker_call("/lf-users", {}) or {}).get("users") or {}
