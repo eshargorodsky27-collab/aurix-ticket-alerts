@@ -27,16 +27,18 @@ jobs:
           POKEMON_WEBHOOK_URL: ${{ secrets.POKEMON_WEBHOOK_URL }}
           SNEAKERS_WEBHOOK_URL: ${{ secrets.SNEAKERS_WEBHOOK_URL }}
           AMAZON_WEBHOOK_URL: ${{ secrets.AMAZON_WEBHOOK_URL }}
-          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}   # only used to sign personal /alerts DMs
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}   # signs bot calls; also LEGO eBay resale lookups
+          BRICKSET_API_KEY: ${{ secrets.BRICKSET_API_KEY }}   # LEGO retail price, pieces, retiring date
         run: python3 hotdeals.py
 
       - name: Save state
         if: always()
         run: |
-          if ! git diff --quiet hotdeals_state.json; then
+          touch lego_cache.json comps_cache.json
+          if ! git diff --quiet hotdeals_state.json comps_cache.json || [ -n "$(git status --porcelain lego_cache.json)" ]; then
             git config user.name "aurix-bot"
             git config user.email "aurix-bot@users.noreply.github.com"
-            git add hotdeals_state.json
+            git add hotdeals_state.json comps_cache.json lego_cache.json
             git commit -m "update hotdeals state [skip ci]"
             for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
           fi
