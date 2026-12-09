@@ -270,7 +270,8 @@
     "max_posts": 6,
     "min_listings": 20,
     "min_pct": 20,
-    "min_change": 15
+    "min_change": 15,
+    "apify_fallback": false
   },
   "track": {
     "channel_id": "1580083704422727842",
@@ -281,6 +282,7 @@
     "rows": 15,
     "rows_any": 30,
     "min_pct": 8,
-    "source": "seatgeek"
+    "source": "seatgeek",
+    "paused": true
   }
 }

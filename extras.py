@@ -411,8 +411,8 @@ def _ticket_events(c, cid, P):
                             "when": (e.get("datetime_local") or "")[:10],
                             "venue": f"{v.get('name', '?')}, {v.get('city', '')} {v.get('state', '')}"})
         return out
-    if not os.environ.get("APIFY_TOKEN"):
-        print("[tickets] skipped: no SeatGeek key and no APIFY_TOKEN")
+    if not c.get("apify_fallback", True) or not os.environ.get("APIFY_TOKEN"):
+        print("[tickets] waiting for the SeatGeek key (scraper fallback is off)")
         return None
     if time.time() - P.state.get("ticket_prices", {}).get("_at", {}).get("t", 0) < c.get("scrape_hours", 12) * 3600:
         print("[tickets] checked recently, next look later today")
@@ -509,6 +509,8 @@ def seat_tiers(sections):
 
 def run_track(cfg, P):
     c = cfg.get("track") or {}
+    if c.get("paused"):
+        return print("[track] paused in extras_config.json")
     if not os.environ.get("APIFY_TOKEN"):
         return print("[track] skipped: APIFY_TOKEN not set")
     from apify_util import run_actor, worker_call
