@@ -301,14 +301,47 @@ def tcg_digest(c, P, items, week, today, prev_day):
         print(desc[:1800])
 
 
+def tcg_upcoming(c, P, base, coming):
+    """Announce sets that are on the way: once when they first appear, and again in the last week before release."""
+    for g in sorted(coming, key=lambda g: g["publishedOn"])[: c.get("upcoming_max", 4)]:
+        rel = datetime.fromisoformat(g["publishedOn"][:10])
+        days = (rel.date() - NOW.date()).days
+        stage = "soon" if days <= 7 else "new"
+        if P.seen("tcg", f"upcoming:{stage}:{g['groupId']}"):
+            continue
+        lines = []
+        try:
+            prods = get_json(f"{base}/{g['groupId']}/products")["results"]
+            price = {p["productId"]: p.get("marketPrice") for p in get_json(f"{base}/{g['groupId']}/prices")["results"] if p.get("marketPrice")}
+            for p in prods:
+                if any(rx.search(p["name"].strip()) for _, rx in SEALED_KINDS) or re.search(r"elite trainer box|booster box|booster bundle", p["name"], re.I):
+                    pre = price.get(p["productId"])
+                    lines.append(f"[{p['name'][:70]}]({p.get('url')})" + (f" · presale **${pre:,.0f}**" if pre else ""))
+        except Exception as e:
+            print(f"[warn] tcg upcoming {g['name']}: {e}")
+        name = re.sub(r"^(SV\d*|ME\d*|SWSH\d*)\s*[:\-]\s*", "", g["name"])
+        emb = {"title": (f"⏰ {name} releases in {days} day{'s' if days != 1 else ''}" if stage == "soon" else f"📅 New Pokémon set coming: {name}"),
+               "color": 0xA855F7,
+               "description": f"**Release date: {rel.strftime('%A, %b %d')}** ({days} days away)\n"
+                              + ("\n**Products so far**\n" + "\n".join(lines[:8]) if lines else "\nProduct list not posted yet.")
+                              + "\n\nStores usually open preorders weeks ahead and restock on release morning. Watch #restocks.",
+               "footer": {"text": "Release dates can shift · presale prices usually drop after release day"}}
+        P.post("tcg", f"upcoming:{stage}:{g['groupId']}", c["channel_id"], emb)
+
+
 def run_tcg(cfg, P):
     c = cfg["tcg"]
     base = "https://tcgcsv.com/tcgplayer/3"
     not_a_set = re.compile(r"miscellaneous|promo|pop series|trainer kit|league|energ|deck|championship|jumbo|prize pack|mcdonald|"
                            r"first partner|trick or trade|battle academy|my first|sample|best of|celebrations|classic|trading card game", re.I)
     oldest = (NOW - timedelta(days=c.get("set_days", 540))).isoformat()
-    groups = [g for g in get_json(f"{base}/groups")["results"]
+    every = get_json(f"{base}/groups")["results"]
+    groups = [g for g in every
               if oldest <= (g.get("publishedOn") or "") <= NOW.isoformat() and not g.get("isSupplemental") and not not_a_set.search(g.get("name") or "")]
+    tcg_upcoming(c, P, base, [g for g in every if NOW.isoformat() < (g.get("publishedOn") or "") <= (NOW + timedelta(days=c.get("upcoming_days", 150))).isoformat()
+                              and not not_a_set.search(g.get("name") or "")])
+    known, fresh = P.state.setdefault("track_tcgprod", {}), []
+    seeding = not known
     groups.sort(key=lambda g: g.get("publishedOn") or "", reverse=True)
     prev = load_json("tcg_prices.json", {})
     today, cur, movers, items = NOW.strftime("%Y-%m-%d"), {}, [], []
@@ -321,6 +354,11 @@ def run_tcg(cfg, P):
             print(f"[warn] tcg {g['name']}: {e}")
             continue
         time.sleep(0.4)
+        for pid, p in prods.items():               # sealed product that was not in the catalog last time = a new release
+            if SEALED_RE.search(p.get("name") or "") and "code card" not in p["name"].lower() and str(pid) not in known:
+                known[str(pid)] = int(time.time())
+                if not seeding:
+                    fresh.append({"name": p["name"], "url": p.get("url"), "set": g["name"]})
         for pr in prices:
             m = pr.get("marketPrice")
             p = prods.get(pr["productId"])
@@ -343,6 +381,11 @@ def run_tcg(cfg, P):
         if not week or (NOW.date() - datetime.strptime(week["day"], "%Y-%m-%d").date()).days >= 7:
             week = {"day": today, "prices": cur, "before": week.get("prices") and {"day": week["day"], "prices": week["prices"]}}
         save_json("tcg_prices.json", {"day": today, "prices": cur, "week": week})
+    if fresh and not P.seen("tcg", "newprod:" + today):
+        emb = {"title": f"🆕 New Pokémon products listed · {NOW.strftime('%b %d')}", "color": 0x3B82F6,
+               "description": "\n".join(f"[{x['name'][:80]}]({x['url']}) · *{x['set'][:40]}*" for x in fresh[:12])[:4000],
+               "footer": {"text": "Just added to the card market catalog · stores usually stock these around the same time"}}
+        P.post("tcg", "newprod:" + today, c["channel_id"], emb)
     sealed = {}                                    # current resale price of sealed product, for the deal feeds to compare against
     for x in items:
         for label, rx in SEALED_KINDS:
