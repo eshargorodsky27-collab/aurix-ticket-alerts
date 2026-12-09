@@ -40,5 +40,5 @@ jobs:
           for f in extras_state.json tcg_prices.json lego_catalog.json comps_cache.json; do [ -f "$f" ] && git add "$f"; done
           if ! git diff --cached --quiet; then
             git commit -m "update extras state [skip ci]"
-            for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
+            for i in 1 2 3 4 5; do git pull --rebase --autostash && git push && break; sleep $((RANDOM % 10 + 3)); done
           fi
