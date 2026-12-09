@@ -10,7 +10,7 @@ channel = sys.argv[1]
 repost = "--repost" in sys.argv
 guides = load_json("guides.json", {}).get("guides", [])
 state = load_json("guides_state.json", {"posted": []})
-for g in guides:
+for g in [x for x in guides if not x.get("hidden")]:
     if g["key"] in state["posted"] and not repost:
         print("skip", g["key"])
         continue
