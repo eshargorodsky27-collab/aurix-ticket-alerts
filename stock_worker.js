@@ -1361,14 +1361,16 @@ const SETTINGS_CHANNEL = "1579863020547604633";
 const GUIDES_CHANNEL = "1579754298231750756";
 const DEAL_CHANNELS = new Set([LF_CHANNEL, "1579572954281414666", "1579576420512833626", "1579582722035290112", "1579582610253021276",
   "1579582660232224838", "1579582678913655036", "1579573014003978293", "1579211545823543489", "1580048703723671653", "1580048750330511450",
-  "1580083569592631466", "1580083637062344764", "1580083682226733056"]); // #gov-auctions (1580083660080681050) is hidden for now: keep it out of the free preview
+  "1580083682226733056"]); // bank bonuses (1580083569592631466) and settlements (1580083637062344764) are members-only: never previewed // #gov-auctions (1580083660080681050) is hidden for now: keep it out of the free preview
 const PREVIEW_HOURS_ET = [10, 13, 17, 20];   // up to 4 a day
 const PREVIEW_DELAY_H = 3;
 const PREVIEW_MIN_SCORE = 45;
+const NO_PREVIEW = new Set(["1580083569592631466", "1580083637062344764"]);
 const FREEBIES_CHANNEL = "1580048703723671653";
 // How strong a post is as a free sample: real discount, community votes, a profit or good-buy verdict.
 function previewScore(e, src) {
   const text = [e.title, e.description, ...(e.fields || []).map((f) => `${f.name} ${f.value}`)].join(" ");
+  if (NO_PREVIEW.has(String(src)) || /settlement|class action|claim by|checking bonus|savings bonus|sign[- ]?up bonus/i.test(text)) return 0;   // also clears any already queued
   // market updates, announcements and weak verdicts are useful to members but are not "a deal"
   if (/card market ·|price movers|set coming|releases in|products listed|Price spike|Price up|Now tracking|Retiring Soon list|Hard to find|Fair price|Above what it resells|little or no flip/i.test(text)) return 0;
   const pcts = [...text.matchAll(/(\d{2,3})\s*%\s*(?:off|under|below|drop)/gi)].map((m) => Number(m[1])).filter((n) => n <= 95);
@@ -1378,8 +1380,6 @@ function previewScore(e, src) {
   let score = pct + Math.min(votes, 100) * 0.6 + Math.min(profit, 200) * 0.2;
   if (/Good buy|Flip\b|price error|Under your price/i.test(text)) score += 45;
   else if (/sold for about/i.test(text)) score += 25;
-  const bonus = Number(((text.match(/\$([\d,]{3,})\s*(?:bonus|cash back|sign[- ]?up)/i) || [])[1] || "0").replace(/,/g, ""));
-  if (bonus >= 200) score += 50;
   if (String(src) === FREEBIES_CHANNEL || /\bsample\b|sticker|poster|calendar|seeds/i.test(text)) score -= 40;   // freebies are a weak ad for a paid server
   return score;
 }
