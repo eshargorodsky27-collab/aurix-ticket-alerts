@@ -274,12 +274,12 @@
   },
   "track": {
     "channel_id": "1580083704422727842",
-    "hours": 12,
-    "hours_soon": 4,
+    "hours": 8,
+    "hours_soon": 3,
     "max_lookups": 8,
-    "first_rows": 150,
-    "rows": 15,
-    "rows_any": 30,
+    "first_rows": 200,
+    "rows": 40,
+    "rows_any": 100,
     "min_pct": 8
   }
 }

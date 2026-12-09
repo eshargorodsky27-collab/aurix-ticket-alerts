@@ -512,7 +512,8 @@ def run_track(cfg, P):
     if not os.environ.get("APIFY_TOKEN"):
         return print("[track] skipped: APIFY_TOKEN not set")
     from apify_util import run_actor, worker_call
-    st = P.state.setdefault("track_events", {})
+    st = P.state.setdefault("track_sh", {})
+    P.state.pop("track_events", None)
     res = worker_call("/tk-users", {}) or {}
     wants = [(uid, t) for uid, ts in (res.get("users") or {}).items() for t in ts]
     wants += [(str(t.get("user") or ""), t) for t in load_json("tracked_events.json", {}).get("events", [])]
@@ -532,32 +533,52 @@ def run_track(cfg, P):
         looked += 1
         first = not ev.get("id")
         tiers_wanted = {t.get("seats", "any") for _, t in group}
-        inp = {"includeListings": True, "maxResults": c.get("first_rows", 300)}
+        secs = [x for x, t in (ev.get("sections") or {}).items() if t in tiers_wanted]
+        qtys = {int(t.get("qty") or 2) for _, t in group}
+        inp = {"mode": "listings", "maxEvents": 1, "maxResults": c.get("first_rows", 150)}
+        if len(qtys) == 1:
+            inp["quantity"] = qtys.pop()
         if first:
-            m = re.search(r"https?://\S*seatgeek\.com/\S+", group[0][1]["q"])
-            inp.update({"eventUrl": m.group(0)} if m else {"query": q})
+            m = re.search(r"https?://\S*stubhub\.com/\S+", group[0][1]["q"])
+            inp.update({"startUrls": [{"url": m.group(0)}]} if m else {"searchQueries": [q]})
         else:
-            inp["eventId"] = ev["id"]
-            secs = [s for s, t in (ev.get("sections") or {}).items() if t in tiers_wanted]
+            inp["startUrls"] = [{"url": ev["url"]}]
             if "any" not in tiers_wanted and secs:      # later checks only pull the sections people asked for
-                inp.update({"maxResults": c.get("rows", 60), "listingFilters": {"sections": secs[:80], "sort": "price"}})
+                inp.update({"maxResults": c.get("rows", 40), "sections": secs[:80]})
             else:
-                inp.update({"maxResults": c.get("rows_any", 120), "listingFilters": {"sort": "price"}})
+                inp["maxResults"] = c.get("rows_any", 100)
         try:
-            rows = [r for r in run_actor("lentic_clockss/seatgeek-scraper", inp, timeout=240) if r.get("rowType") == "listing" or r.get("section")]
+            raw = run_actor("scrapersdelight/stubhub-scraper", inp, timeout=240)
         except Exception as e:
-            print(f"[warn] track '{q}': {str(e)[:160]}")
+            print(f"[warn] track '{q}': {str(e)[:200]}")
             continue
+        rows = []
+        for r in raw:
+            m = re.search(r"/event/(\d+)", str(r.get("listingUrl") or ""))
+            if r.get("recordType") == "event" or not m or not r.get("price"):
+                continue
+            rows.append({"eventId": m.group(1), "title": r.get("eventName"), "day": str(r.get("eventDate") or ""),
+                         "time": str(r.get("eventTime") or ""), "venueName": r.get("venueName"),
+                         "section": r.get("section") or r.get("zone"), "row": r.get("row"), "priceWithFees": r.get("price"),
+                         "quantity": r.get("ticketsAvailable") or r.get("maxQuantity") or 1, "splitQuantities": r.get("splits") or None,
+                         "url": str(r.get("listingUrl"))[: m.end()]})
         ev["t"] = int(time.time())
         if first:
-            up = sorted({(str(r.get("datetimeUtc") or ""), str(r.get("eventId"))) for r in rows if str(r.get("datetimeUtc") or "") >= NOW.isoformat()[:19]})
-            if not up:
-                print(f"[track] '{q}': no upcoming event with listings found")
+            if not rows:
+                print(f"[track] '{q}': no event with listings found ({len(raw)} rows back)")
                 continue
-            ev["when"], ev["id"] = up[0]
-            one = next(r for r in rows if str(r.get("eventId")) == ev["id"])
-            ev.update({"title": one.get("title") or q.title(), "venue": one.get("venueName") or "",
-                       "url": re.sub(r"[?#].*$", "", str(one.get("url") or "")) or None})
+            one = rows[0]
+            day = None
+            for fmt in ("%Y-%m-%d", "%b %d, %Y", "%a, %b %d, %Y", "%B %d, %Y", "%m/%d/%Y", "%a %b %d %Y"):
+                try:
+                    day = datetime.strptime(one["day"][:10] if fmt == "%Y-%m-%d" else one["day"], fmt)
+                    break
+                except ValueError:
+                    pass
+            ev.update({"id": one["eventId"], "title": one["title"] or q.title(), "venue": one["venueName"] or "", "url": one["url"],
+                       "day": (day.strftime("%a %b %-d") if day else one["day"]) + (f", {one['time']}" if one["time"] else ""),
+                       # stays tracked until the morning after the event (or a week when the date can't be read)
+                       "when": ((day + timedelta(days=1, hours=9)) if day else (NOW.replace(tzinfo=None) + timedelta(days=7))).isoformat()})
         rows = [r for r in rows if str(r.get("eventId")) == ev["id"]]
         if first or not ev.get("sections"):
             ev["sections"] = seat_tiers(sorted({str(r.get("section") or "").strip() for r in rows if r.get("section")}))
@@ -574,15 +595,16 @@ def run_track(cfg, P):
                         cur = best.setdefault(tk, {}).get(n)
                         if not cur or price < cur[0]:
                             best[tk][n] = (float(price), sec, str(r.get("row") or ""))
-        try:      # stored in UTC; show the US Eastern date so an evening game lands on the right day
-            when = (datetime.fromisoformat(ev["when"][:19]) - timedelta(hours=5)).strftime("%a %b %-d, %-I:%M %p ET")
-        except ValueError:
-            when = ev["when"][:10]
-        for uid, t in group:
+        when = ev.get("day") or ev["when"][:10]
+        handled, olds = set(), {}
+        for uid, t in sorted(group, key=lambda g: not g[0]):      # members first; the owner's unpinged copy is skipped if a member has the same ask
             tier, n = t.get("seats", "any"), int(t.get("qty") or 2)
+            if not uid and (tier, n) in handled:
+                continue
+            handled.add((tier, n))
             hit = (best.get(tier) or {}).get(n)
             key = f"{tier}:{n}"
-            old = ev["last"].get(key)
+            old = olds.setdefault(key, ev["last"].get(key))
             if not hit:
                 if first:
                     print(f"[track] '{q}': no {tier} seats listed for {n} together")
@@ -633,7 +655,7 @@ def main():
             print(f"[error] {name}: {type(e).__name__}: {e}")
     cut = time.time() - 60 * 86400
     for feed, seen in state.items():
-        if feed not in ("ticket_prices", "track_events") and isinstance(seen, dict):
+        if feed not in ("ticket_prices", "track_events", "track_sh") and isinstance(seen, dict):
             for k in [k for k, v in seen.items() if isinstance(v, int) and v < cut]:
                 del seen[k]
     if not a.dry_run:
