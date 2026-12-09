@@ -218,13 +218,56 @@ def run_gov(cfg, P):
 
 
 # ---------------------------------------------------------------- Pokemon price movers
+SEALED_RE = re.compile(r"booster box|elite trainer box|booster bundle|premium collection|ultra[- ]premium|display|tin\b|case\b|blister|build & battle|collection box|booster pack", re.I)
+
+
+def tcg_digest(c, P, items, week, today):
+    """Once a day: what is climbing, the chase cards, sealed prices, and copies listed under market."""
+    if P.seen("tcg", "digest:" + today) or not items:
+        return
+    link = lambda x: f"[{x['name'][:60]}]({x['url']})"
+    cards = [x for x in items if not SEALED_RE.search(x["name"])]
+    sealed = [x for x in items if SEALED_RE.search(x["name"])]
+    parts = []
+    base = (week.get("before") or {}) if week.get("day") == today else week     # the older weekly snapshot
+    old = (base or {}).get("prices") or {}
+    if old and base.get("day") != today:
+        ups = sorted([dict(x, pct=(x["m"] - old[x["k"]]) / old[x["k"]] * 100, was=old[x["k"]]) for x in items
+                      if old.get(x["k"]) and x["m"] >= c.get("digest_min", 15)], key=lambda x: -x["pct"])
+        ups = [x for x in ups if x["pct"] >= 10][:6]
+        if ups:
+            parts.append(f"**📈 Climbing since {base['day'][5:]}**\n" + "\n".join(
+                f"{link(x)} · ${x['was']:,.0f} → **${x['m']:,.0f}** ({x['pct']:+.0f}%) · *{x['set'][:30]}*" for x in ups))
+    top = sorted(cards, key=lambda x: -x["m"])[:8]
+    if top:
+        parts.append("**💎 Chase cards in the newest sets**\n" + "\n".join(f"{link(x)} · **${x['m']:,.0f}** · *{x['set'][:30]}*" for x in top))
+    box = sorted([x for x in sealed if x["m"] >= 30], key=lambda x: -x["m"])[:7]
+    if box:
+        parts.append("**📦 Sealed product prices**\n" + "\n".join(f"{link(x)} · **${x['m']:,.0f}**" for x in box))
+    under = sorted([x for x in items if x.get("low") and x["m"] >= c.get("under_min", 25) and x["low"] <= x["m"] * c.get("under_ratio", 0.8)],
+                   key=lambda x: -(x["m"] - x["low"]))[:6]
+    if under:
+        parts.append("**🏷️ Copies listed under market**\n" + "\n".join(
+            f"{link(x)} · from **${x['low']:,.0f}** vs ${x['m']:,.0f} market ({(1 - x['low'] / x['m']) * 100:.0f}% under)" for x in under))
+    if not parts:
+        return
+    desc = ""
+    for p in parts:                                  # stay inside Discord's 4096-character embed limit
+        if len(desc) + len(p) + 2 <= 4000:
+            desc += ("\n\n" if desc else "") + p
+    emb = {"title": f"🎴 Pokémon card market · {NOW.strftime('%b %d')}", "color": 0xFACC15, "description": desc,
+           "footer": {"text": "Market prices for the newest sets · price data, not financial advice · cheapest copies are often played condition"}}
+    P.post("tcg", "digest:" + today, c["channel_id"], emb)
+    print(f"[tcg] digest posted ({len(parts)} sections)")
+
+
 def run_tcg(cfg, P):
     c = cfg["tcg"]
     base = "https://tcgcsv.com/tcgplayer/3"
     groups = [g for g in get_json(f"{base}/groups")["results"] if (g.get("publishedOn") or "") <= NOW.isoformat()]
     groups.sort(key=lambda g: g.get("publishedOn") or "", reverse=True)
     prev = load_json("tcg_prices.json", {})
-    today, cur, movers = NOW.strftime("%Y-%m-%d"), {}, []
+    today, cur, movers, items = NOW.strftime("%Y-%m-%d"), {}, [], []
     for g in groups[: c.get("sets", 14)]:
         gid = g["groupId"]
         try:
@@ -241,6 +284,9 @@ def run_tcg(cfg, P):
                 continue
             k = f"{pr['productId']}|{pr.get('subTypeName')}"
             cur[k] = m
+            sub0 = pr.get("subTypeName") or ""
+            items.append({"k": k, "m": m, "low": pr.get("lowPrice"), "url": p.get("url"), "set": g["name"],
+                          "name": p["name"] + (f" ({sub0})" if sub0 and sub0 != "Normal" else "")})
             old = (prev.get("prices") or {}).get(k)
             if old and m >= c.get("min_price", 10) and abs(m - old) >= c.get("min_change", 5):
                 pct = (m - old) / old * 100
@@ -248,8 +294,12 @@ def run_tcg(cfg, P):
                     sub = pr.get("subTypeName") or ""
                     movers.append({"pct": pct, "old": old, "new": m, "url": p.get("url"), "set": g["name"],
                                    "name": p["name"] + (f" ({sub})" if sub and sub != "Normal" else "")})
+    week = prev.get("week") or {}
     if prev.get("day") != today:  # compare against yesterday, so only roll the snapshot once a day
-        save_json("tcg_prices.json", {"day": today, "prices": cur})
+        if not week or (NOW.date() - datetime.strptime(week["day"], "%Y-%m-%d").date()).days >= 7:
+            week = {"day": today, "prices": cur, "before": week.get("prices") and {"day": week["day"], "prices": week["prices"]}}
+        save_json("tcg_prices.json", {"day": today, "prices": cur, "week": week})
+    tcg_digest(c, P, items, week, today)
     if not prev.get("prices"):
         return print(f"[tcg] first run: saved {len(cur)} prices, movers start tomorrow")
     if P.seen("tcg", today) or not movers:
