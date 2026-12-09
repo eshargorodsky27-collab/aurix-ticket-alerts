@@ -336,13 +336,20 @@ def run_lego(cfg, P):
 
 # ---------------------------------------------------------------- eBay underpriced new listings
 def ebay_token():
-    cid, sec = os.environ.get("EBAY_CLIENT_ID", ""), os.environ.get("EBAY_CLIENT_SECRET", "")
+    cid, sec = os.environ.get("EBAY_CLIENT_ID", "").strip(), os.environ.get("EBAY_CLIENT_SECRET", "").strip()
     if not cid or not sec:
         return None
     auth = base64.b64encode(f"{cid}:{sec}".encode()).decode()
-    d = get_json("https://api.ebay.com/identity/v1/oauth2/token",
-                 headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"},
-                 data=b"grant_type=client_credentials&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope")
+    try:
+        d = get_json("https://api.ebay.com/identity/v1/oauth2/token",
+                     headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"},
+                     data=b"grant_type=client_credentials&scope=https%3A%2F%2Fapi.ebay.com%2Foauth%2Fapi_scope")
+    except urllib.error.HTTPError as e:
+        # say what eBay objected to, and the shape of the keys (never the keys themselves)
+        print(f"[ebay] sign-in refused ({e.code}): {e.read().decode('utf-8', 'replace')[:200]}")
+        print(f"[ebay] key shapes: id {len(cid)} chars, has '-PRD-': {'-PRD-' in cid}, has '-SBX-': {'-SBX-' in cid}; "
+              f"secret {len(sec)} chars, starts 'PRD-': {sec.startswith('PRD-')}, has spaces/dots: {bool(re.search(r'[\\s\u2022.]', sec))}")
+        return None
     return d.get("access_token")
 
 
