@@ -1577,6 +1577,37 @@ export default {
       ctx.waitUntil(sendDMs(env, (body.users || []).filter((id) => /^\d{15,22}$/.test(String(id))), body.embeds));
       return json({ ok: true });
     }
+    if (request.method === "POST" && url.pathname === "/reorg") {
+      // Arrange categories and channels from a layout: [{ name, was?, channels: [ids] }]. Channel permissions are kept.
+      const body = await signedJson(request, env);
+      if (!body || !Array.isArray(body.layout)) return new Response("forbidden", { status: 403 });
+      const H = { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` };
+      const api = `https://discord.com/api/v10/guilds/${GUILD}/channels`;
+      const lr = await fetch(api, { headers: H });
+      if (!lr.ok) return json({ ok: false, step: "list", status: lr.status, err: (await lr.text()).slice(0, 200) });
+      const all = await lr.json();
+      const cats = all.filter((c) => c.type === 4);
+      const log = [], moves = [];
+      let pos = 0;
+      for (const g of body.layout) {
+        let cat = cats.find((c) => c.name === g.name) || (g.was && cats.find((c) => c.name === g.was));
+        if (!cat) {
+          const r = await fetch(api, { method: "POST", headers: H, body: JSON.stringify({ name: g.name, type: 4 }) });
+          if (!r.ok) { log.push(`create ${g.name}: ${r.status} ${(await r.text()).slice(0, 120)}`); continue; }
+          cat = await r.json(); log.push(`created ${g.name}`);
+        } else if (cat.name !== g.name) {
+          const r = await fetch(`https://discord.com/api/v10/channels/${cat.id}`, { method: "PATCH", headers: H, body: JSON.stringify({ name: g.name }) });
+          log.push(`rename ${cat.name} -> ${g.name}: ${r.status}`);
+        }
+        moves.push({ id: cat.id, position: pos++ });
+        (g.channels || []).forEach((id, i) => {
+          if (all.some((c) => c.id === String(id))) moves.push({ id: String(id), position: i, parent_id: cat.id, lock_permissions: false });
+          else log.push(`missing channel ${id}`);
+        });
+      }
+      const pr = await fetch(api, { method: "PATCH", headers: H, body: JSON.stringify(moves) });
+      return json({ ok: pr.ok, status: pr.status, err: pr.ok ? undefined : (await pr.text()).slice(0, 300), moved: moves.length, log });
+    }
     if (request.method === "POST" && url.pathname === "/settings-panel") {
       const body = await signedJson(request, env);
       if (!body || !/^\d{15,22}$/.test(String(body.channel || ""))) return new Response("forbidden", { status: 403 });

@@ -98,17 +98,21 @@ def refresh_catalog(full_days=14, retiring_days=7, max_items=1500):
         except Exception as e:
             print(f"[warn] LEGO.com retiring list: {e}")
     if now - cat.get("at", 0) > full_days * 86400:
-        try:
-            urls = [{"url": f"https://www.lego.com/en-us/themes/{t}"} for t in THEMES]
-            got = _rows_to_sets(run_actor(LEGO_ACTOR, {"startUrls": urls, "maxItems": max_items}, timeout=290))
-            if got:
-                for num, s in got.items():
-                    s["retiring"] = bool(cat["sets"].get(num, {}).get("retiring"))
-                cat["sets"].update(got)
-                cat["at"], changed = now, True
-                print(f"[lego] LEGO.com catalog: {len(got)} sets priced")
-        except Exception as e:
-            print(f"[warn] LEGO.com catalog: {e}")
+        got = {}
+        for i in range(0, len(THEMES), 6):          # a few themes per run keeps each run short
+            if len(got) >= max_items:
+                break
+            urls = [{"url": f"https://www.lego.com/en-us/themes/{t}"} for t in THEMES[i:i + 6]]
+            try:
+                got.update(_rows_to_sets(run_actor(LEGO_ACTOR, {"startUrls": urls, "maxItems": 300}, timeout=240)))
+            except Exception as e:
+                print(f"[warn] LEGO.com catalog ({THEMES[i]}...): {e}")
+        if got:
+            for num, s in got.items():
+                s["retiring"] = bool(cat["sets"].get(num, {}).get("retiring"))
+            cat["sets"].update(got)
+            cat["at"], changed = now, True
+            print(f"[lego] LEGO.com catalog: {len(got)} sets priced")
     if changed:
         save_json(CATALOG, cat)
     return cat

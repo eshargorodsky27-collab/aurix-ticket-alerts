@@ -21,8 +21,12 @@ def run_actor(actor, payload, timeout=300):
         url, data=json.dumps(payload).encode(), method="POST",
         headers={"Content-Type": "application/json", "User-Agent": UA,
                  "Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(req, timeout=timeout + 30) as r:
-        data = json.loads(r.read().decode())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout + 30) as r:
+            data = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"Apify {actor} HTTP {e.code}: {body}") from None
     return data if isinstance(data, list) else data.get("items", [])
 
 
