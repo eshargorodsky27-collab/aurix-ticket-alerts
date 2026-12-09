@@ -1,0 +1,44 @@
+name: Extra feeds (bonuses, settlements, auctions, card movers, eBay, tickets)
+
+on:
+  # timing comes from the Cloudflare worker (aurix-stock), which starts this workflow
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Run only these (comma list): bank,class,gov,tcg,lego,ebay,tickets"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: extras
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post extra feeds
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}   # only signs calls to the Aurix bot
+          BRICKSET_API_KEY: ${{ secrets.BRICKSET_API_KEY }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          SEATGEEK_CLIENT_ID: ${{ secrets.SEATGEEK_CLIENT_ID }}
+          DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
+        run: python3 extras.py ${{ inputs.only && format('--only {0}', inputs.only) || '' }}
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "aurix-bot"
+          git config user.email "aurix-bot@users.noreply.github.com"
+          git add extras_state.json tcg_prices.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "update extras state [skip ci]"
+            for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep $((RANDOM % 10 + 3)); done
+          fi
