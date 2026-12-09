@@ -299,7 +299,8 @@
         "must": [
           "wembanyama",
           "prizm",
-          "psa 10"
+          "psa 10",
+          "136"
         ],
         "min": 40,
         "max": 1500,
@@ -312,7 +313,8 @@
         "must": [
           "edwards",
           "prizm",
-          "psa 10"
+          "psa 10",
+          "258"
         ],
         "min": 40,
         "max": 1500,
@@ -325,23 +327,11 @@
         "must": [
           "doncic",
           "prizm",
-          "psa 10"
+          "psa 10",
+          "280"
         ],
         "min": 100,
         "max": 3000,
-        "conditions": "2750",
-        "card": true,
-        "exclude": []
-      },
-      {
-        "q": "2025 Topps Chrome Cooper Flagg PSA 10",
-        "must": [
-          "flagg",
-          "chrome",
-          "psa 10"
-        ],
-        "min": 30,
-        "max": 1500,
         "conditions": "2750",
         "card": true,
         "exclude": []
@@ -351,49 +341,11 @@
         "must": [
           "ohtani",
           "update",
-          "psa 10"
+          "psa 10",
+          "us1"
         ],
         "min": 50,
         "max": 2000,
-        "conditions": "2750",
-        "card": true,
-        "exclude": []
-      },
-      {
-        "q": "2024 Topps Chrome Update Paul Skenes PSA 10",
-        "must": [
-          "skenes",
-          "chrome",
-          "psa 10"
-        ],
-        "min": 30,
-        "max": 1500,
-        "conditions": "2750",
-        "card": true,
-        "exclude": []
-      },
-      {
-        "q": "2024 Prizm Jayden Daniels PSA 10",
-        "must": [
-          "daniels",
-          "prizm",
-          "psa 10"
-        ],
-        "min": 30,
-        "max": 1200,
-        "conditions": "2750",
-        "card": true,
-        "exclude": []
-      },
-      {
-        "q": "2024 Prizm Caleb Williams PSA 10",
-        "must": [
-          "williams",
-          "prizm",
-          "psa 10"
-        ],
-        "min": 30,
-        "max": 1200,
         "conditions": "2750",
         "card": true,
         "exclude": []
@@ -403,23 +355,11 @@
         "must": [
           "herbert",
           "prizm",
-          "psa 10"
+          "psa 10",
+          "325"
         ],
         "min": 40,
         "max": 1500,
-        "conditions": "2750",
-        "card": true,
-        "exclude": []
-      },
-      {
-        "q": "2024 Prizm WNBA Caitlin Clark PSA 10",
-        "must": [
-          "clark",
-          "prizm",
-          "psa 10"
-        ],
-        "min": 40,
-        "max": 2000,
         "conditions": "2750",
         "card": true,
         "exclude": []
@@ -914,7 +854,7 @@
         ]
       }
     ],
-    "_help": "A listing is posted only if (1) it is a complete, working item by title, (2) it is priced under the cheap end of matching Buy It Now listings, and (3) it is at most sold_ratio x the median of recent eBay SOLD prices for the same search (at least min_sales sales). Step 3 uses the paid sold-price lookup, capped at sold_lookups searches per run and cached sold_days days. Buy It Now only; auctions are not covered.",
+    "_help": "A listing is posted only if (1) it is a complete, working item by title, (2) it is priced under the cheap end of matching Buy It Now listings, and (3) it is at most sold_ratio x the median of recent eBay SOLD prices for the same search (at least min_sales sales). Step 3 uses the paid sold-price lookup, capped at sold_lookups searches per run and cached sold_days days. Buy It Now only; auctions are not covered. Card searches must name the exact card number, otherwise inserts get compared with the base card.",
     "card_exclude": [
       "auto",
       "autograph",
