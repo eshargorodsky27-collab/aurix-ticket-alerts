@@ -165,7 +165,7 @@ async function startLookup(interaction, env, origin) {
   const store = STORES[storeKey];
   if (!zip) zip = await savedZip(env, uid);
   if (!/^\d{5}$/.test(zip || "")) {
-    return editReply(env, interaction.token, { content: "Add your ZIP once, like `/stock product:… zip:07722`, and I'll remember it. (Or set it on the #clearance or #local-flips panel.)" });
+    return editReply(env, interaction.token, { content: "Add your ZIP once, like `/stock product:… zip:07722`, and I'll remember it. (Or set it on the #clearance panel.)" });
   }
   if (opts.zip && env.SUBS) await env.SUBS.put(`zip:${uid}`, zip);
   const cb = new URL(origin + "/apify-done");
@@ -873,6 +873,9 @@ const WANTS = [
   { value: "freebies", group: "online", label: "Freebies", desc: "Free samples and $0 deals", emoji: "🎁" },
   { value: "flights", group: "online", label: "Flight deals", desc: "Cheap fares from your home airports", emoji: "✈️" },
 ];
+// Groups hidden from members for now (their saved picks are kept). Local flips is paused.
+const HIDDEN_GROUPS = new Set(["local"]);
+const shownWants = () => WANTS.filter((o) => !HIDDEN_GROUPS.has(o.group));
 const WANT_GROUPS = [
   { id: "local", placeholder: "📍 Local flips near me (Facebook Marketplace)" },
   { id: "stores", placeholder: "🏬 Stores near me (Pokémon, clearance, restocks)" },
@@ -880,8 +883,8 @@ const WANT_GROUPS = [
 ];
 function wantPicker(p, note = "") {
   const want = new Set(p.want || []);
-  const picked = WANTS.filter((o) => want.has(o.value));
-  const rows = WANT_GROUPS.map((g) => {
+  const picked = shownWants().filter((o) => want.has(o.value));
+  const rows = WANT_GROUPS.filter((g) => !HIDDEN_GROUPS.has(g.id)).map((g) => {
     const opts = WANTS.filter((o) => o.group === g.id);
     const n = opts.filter((o) => want.has(o.value)).length;
     return { type: 1, components: [{ type: 3, custom_id: `set:wantsave:${g.id}`, min_values: 0, max_values: opts.length,
@@ -1019,6 +1022,7 @@ async function applyProfile(env, uid, p) {
 }
 function profileSummary(p) {
   const W = (v) => WANTS.find((x) => x.value === v);
+  p = { ...p, want: (p.want || []).filter((v) => !HIDDEN_GROUPS.has(W(v)?.group)) }; // hidden picks stay saved, not shown
   const lines = [];
   lines.push(p.zip ? `📍 **${p.place || p.zip}** (${p.zip}) · within **${p.miles} mi**` : "📍 Location: **not set** (tap 📍 Location)");
   lines.push(`🔔 Pinging you for: ${(p.want || []).length ? p.want.map((v) => { const o = W(v); return o ? `${o.emoji} ${o.label}` : v; }).join(", ") : "**nothing yet** (tap 🔔 What to ping me for)"}`);
@@ -1043,7 +1047,7 @@ function settingsPanel() {
   return {
     embeds: [{ title: "⚙️ Your Aurix settings", color: 0x5865f2, description: [
       "Set this up once and Aurix @pings you **only** for deals near you that you actually want, in every channel.",
-      "", "**1. 📍 Location**: your ZIP and how far you'll drive (local flips, clearance, restocks, Pokémon, `/stock`)",
+      "", "**1. 📍 Location**: your ZIP and how far you'll drive (clearance, restocks, Pokémon, `/stock`)",
       "**2. 🔔 What to ping me for**: pick the channels and categories you care about",
       "**3. 🔎 Keywords & limits**: what you shop for, min % off, min flip profit",
       "**4. ✈️ Flights**: home airports and where you want to go",
@@ -1104,7 +1108,8 @@ async function handleSettings(interaction, env) {
     return json({ type: 7, data: wantPicker(p, "✅ Saved.") });
   }
   if (interaction.type === 3 && (action === "wantall" || action === "wantnone")) {
-    p.want = action === "wantall" ? WANTS.map((o) => o.value) : [];
+    p.want = action === "wantall" ? [...shownWants().map((o) => o.value), ...(p.want || []).filter((v) => v.startsWith("lf:"))]
+      : (p.want || []).filter((v) => HIDDEN_GROUPS.has(WANTS.find((o) => o.value === v)?.group));
     await applyProfile(env, uid, p);
     return json({ type: 7, data: wantPicker(p, action === "wantall" ? "✅ Everything is on." : "🧹 All off.") });
   }
@@ -1303,7 +1308,7 @@ function welcomeDM() {
       "You're in. Three quick steps so Aurix starts finding deals **for you**:",
       "",
       `**1. Set your area** → <#${SETTINGS_CHANNEL}> → 📍 **Location**: your ZIP and how far you'll drive.`,
-      `**2. Pick what you want** → 🔔 **What to ping me for**: local flips, clearance, price errors, Pokémon, sneakers and more. Choose 📬 **Pings or DMs** and set quiet hours if you like.`,
+      `**2. Pick what you want** → 🔔 **What to ping me for**: clearance, price errors, Pokémon, sneakers and more. Choose 📬 **Pings or DMs** and set quiet hours if you like.`,
       `**3. Read Flip 101** → <#${GUIDES_CHANNEL}>: how to check a deal, avoid fakes and price your flip in 2 minutes.`,
       "",
       "**Tools you can use any time**",
