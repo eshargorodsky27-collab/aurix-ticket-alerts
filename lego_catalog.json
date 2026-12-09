@@ -113,7 +113,1346 @@
       "price": 99.99,
       "url": "https://www.lego.com/en-us/product/mateos-spray-paint-truck-71499",
       "retiring": true
+    },
+    "71866": {
+      "name": "Ninja Character Display 15th Anniversary",
+      "price": 44.99,
+      "url": "https://www.lego.com/en-us/product/ninja-character-display-15th-anniversary-71866",
+      "retiring": false
+    },
+    "71887": {
+      "name": "Oni Demon Mech",
+      "price": 129.99,
+      "url": "https://www.lego.com/en-us/product/oni-demon-mech-71887",
+      "retiring": false
+    },
+    "71860": {
+      "name": "Lloyd's Titan Mech 15th Anniversary",
+      "price": 129.99,
+      "url": "https://www.lego.com/en-us/product/lloyds-titan-mech-15th-anniversary-71860",
+      "retiring": false
+    },
+    "71863": {
+      "name": "Zilvar and Grimtak the Dragon Beast",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/zilvar-and-grimtak-the-dragon-beast-71863",
+      "retiring": false
+    },
+    "71888": {
+      "name": "Ivo's Ninja Dojo",
+      "price": 279.99,
+      "url": "https://www.lego.com/en-us/product/ivos-ninja-dojo-71888",
+      "retiring": false
+    },
+    "71858": {
+      "name": "Four Weapons Blacksmith 15th Anniversary",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/four-weapons-blacksmith-15th-anniversary-71858",
+      "retiring": false
+    },
+    "71859": {
+      "name": "The Dragon of Life",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/the-dragon-of-life-71859",
+      "retiring": false
+    },
+    "71837": {
+      "name": "NINJAGO\u00ae City Workshops",
+      "price": 249.99,
+      "url": "https://www.lego.com/en-us/product/ninjago-city-workshops-71837",
+      "retiring": false
+    },
+    "71864": {
+      "name": "Kai and Cole's Combiner Vehicles",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/kai-and-coles-combiner-vehicles-71864",
+      "retiring": false
+    },
+    "71871": {
+      "name": "Battle at the Dragon's Blade",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/battle-at-the-dragons-blade-71871",
+      "retiring": false
+    },
+    "71865": {
+      "name": "Zane's Ice Dragon Battle",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/zanes-ice-dragon-battle-71865",
+      "retiring": false
+    },
+    "854261": {
+      "name": "Imperium Sword",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/imperium-sword-854261",
+      "retiring": false
+    },
+    "71853": {
+      "name": "Jay's Dragon Mech Fight",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/jays-dragon-mech-fight-71853",
+      "retiring": false
+    },
+    "71862": {
+      "name": "Lloyd's Dragon Mech Battle Pack",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/lloyds-dragon-mech-battle-pack-71862",
+      "retiring": false
+    },
+    "71851": {
+      "name": "Kai's Dragon Mech Battle Pack",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/kais-dragon-mech-battle-pack-71851",
+      "retiring": false
+    },
+    "71855": {
+      "name": "Ninja Dragon Riyu's Battle",
+      "price": 44.99,
+      "url": "https://www.lego.com/en-us/product/ninja-dragon-riyus-battle-71855",
+      "retiring": false
+    },
+    "71828": {
+      "name": "Lloyd's Pull-Back Race Car",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/lloyds-pull-back-race-car-71828",
+      "retiring": false
+    },
+    "71877": {
+      "name": "Jay's Transforming Jet",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/jays-transforming-jet-71877",
+      "retiring": false
+    },
+    "71867": {
+      "name": "X-1 Ninja Charger 15th Anniversary",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/x-1-ninja-charger-15th-anniversary-71867",
+      "retiring": false
+    },
+    "21582": {
+      "name": "Chicken Jockey",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/chicken-jockey-21582",
+      "retiring": false
+    },
+    "21585": {
+      "name": "Chicken Farm",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/chicken-farm-21585",
+      "retiring": false
+    },
+    "21589": {
+      "name": "Mini Biomes",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/mini-biomes-21589",
+      "retiring": false
+    },
+    "21588": {
+      "name": "The Fox",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/the-fox-21588",
+      "retiring": false
+    },
+    "21591": {
+      "name": "The Twisted Warden Battle",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/minecraft-21591-21591",
+      "retiring": false
+    },
+    "21597": {
+      "name": "Ghast Station",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/ghast-station-21597",
+      "retiring": false
+    },
+    "21592": {
+      "name": "Chicken Jockey Desert Attack",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/chicken-jockey-desert-attack-21592",
+      "retiring": false
+    },
+    "21276": {
+      "name": "The Creeper\u2122",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/the-creeper-21276",
+      "retiring": false
+    },
+    "21584": {
+      "name": "Nether & End Portal Journey",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/nether-end-portal-journey-21584",
+      "retiring": false
+    },
+    "21595": {
+      "name": "The Ender Dragon",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/the-ender-dragon-21595",
+      "retiring": false
+    },
+    "21594": {
+      "name": "The Skeleton",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/the-skeleton-21594",
+      "retiring": false
+    },
+    "21266": {
+      "name": "The Nether Lava Battle",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/the-nether-lava-battle-21266",
+      "retiring": false
+    },
+    "21593": {
+      "name": "First Night Adventure",
+      "price": 34.99,
+      "url": "https://www.lego.com/en-us/product/first-night-adventure-21593",
+      "retiring": false
+    },
+    "21583": {
+      "name": "Steve's Taiga Adventure",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/steves-taiga-adventure-21583",
+      "retiring": false
+    },
+    "21587": {
+      "name": "Zombie Dungeon",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/zombie-dungeon-21587",
+      "retiring": false
+    },
+    "21598": {
+      "name": "Underwater Adventure",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/underwater-adventure-21598",
+      "retiring": false
+    },
+    "21586": {
+      "name": "The Pale Garden",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/the-pale-garden-21586",
+      "retiring": false
+    },
+    "21604": {
+      "name": "The Pig",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/the-pig-21604",
+      "retiring": false
+    },
+    "21596": {
+      "name": "Evoker Village Attack",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/evoker-village-attack-21596",
+      "retiring": false
+    },
+    "77260": {
+      "name": "The Fast and The Furious Toyota Supra MK4",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/the-fast-and-the-furious-toyota-supra-mk4-77260",
+      "retiring": false
+    },
+    "77262": {
+      "name": "Ken Block's '65 Ford Mustang Hoonicorn V1",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/ken-blocks-65-ford-mustang-hoonicorn-v1-77262",
+      "retiring": false
+    },
+    "77241": {
+      "name": "2 Fast 2 Furious Honda S2000",
+      "price": 26.99,
+      "url": "https://www.lego.com/en-us/product/2-fast-2-furious-honda-s2000-77241",
+      "retiring": false
+    },
+    "77256": {
+      "name": "Time Machine from Back to the Future",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/time-machine-from-back-to-the-future-77256",
+      "retiring": false
+    },
+    "77261": {
+      "name": "Ferrari 499P",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/ferrari-499p-77261",
+      "retiring": false
+    },
+    "77255": {
+      "name": "Lightning McQueen",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/lightning-mcqueen-77255",
+      "retiring": false
+    },
+    "77263": {
+      "name": "BMW M3 (E30)",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/bmw-m3-e30-77263",
+      "retiring": false
+    },
+    "77264": {
+      "name": "Jaguar Project 7 & Land Rover Defender",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/jaguar-project-7-land-rover-defender-77264",
+      "retiring": false
+    },
+    "77257": {
+      "name": "McLaren W1",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/mclaren-w1-77257",
+      "retiring": false
+    },
+    "77258": {
+      "name": "F1 ACADEMY\u2122 LEGO\u00ae Race Car",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/f1-academy-lego-race-car-77258",
+      "retiring": false
+    },
+    "77252": {
+      "name": "APXGP Team Race Car from F1\u00ae The Movie",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/apxgp-team-race-car-from-f1-the-movie-77252",
+      "retiring": false
+    },
+    "77239": {
+      "name": "Porsche 911 GT3 RS Super Car",
+      "price": 26.99,
+      "url": "https://www.lego.com/en-us/product/porsche-911-gt3-rs-super-car-77239",
+      "retiring": false
+    },
+    "77240": {
+      "name": "Bugatti Centodieci Hyper Sports Car",
+      "price": 26.99,
+      "url": "https://www.lego.com/en-us/product/bugatti-centodieci-hyper-sports-car-77240",
+      "retiring": false
+    },
+    "77253": {
+      "name": "Bugatti Vision GT Hyper Sports Car",
+      "price": 27.99,
+      "url": "https://www.lego.com/en-us/product/bugatti-vision-gt-hyper-sports-car-77253",
+      "retiring": false
+    },
+    "77267": {
+      "name": "Ferrari SF-26 F1\u00ae Race Car",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/ferrari-sf-26-f1-race-car-77267",
+      "retiring": false
+    },
+    "77270": {
+      "name": "Mercedes-AMG PETRONAS W17 F1\u00ae Race Car",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/mercedes-amg-petronas-w17-f1-race-car-77270",
+      "retiring": false
+    },
+    "77251": {
+      "name": "McLaren F1\u00ae Team MCL38 Race Car",
+      "price": 26.99,
+      "url": "https://www.lego.com/en-us/product/mclaren-f1-team-mcl38-race-car-77251",
+      "retiring": false
+    },
+    "77273": {
+      "name": "Visa Cash App RB VCARB 03 F1\u00ae Race Car",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/visa-cash-app-rb-vcarb-03-f1-race-car-77273",
+      "retiring": false
+    },
+    "77246": {
+      "name": "Visa Cash App RB VCARB 01 F1\u00ae Race Car",
+      "price": 26.99,
+      "url": "https://www.lego.com/en-us/product/visa-cash-app-rb-vcarb-01-f1-race-car-77246",
+      "retiring": false
+    },
+    "40478": {
+      "name": "Mini Disney Castle",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/mini-disney-castle-40478",
+      "retiring": false
+    },
+    "43324": {
+      "name": "Lady and the Tramp",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/lady-and-the-tramp-43324",
+      "retiring": false
+    },
+    "43279": {
+      "name": "WALL-E and EVE",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/wall-e-and-eve-43279",
+      "retiring": false
+    },
+    "43292": {
+      "name": "Pua",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/pua-43292",
+      "retiring": false
+    },
+    "40861": {
+      "name": "Sulley, Mike and Boo Figures",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/sulley-mike-and-boo-figures-40861",
+      "retiring": false
+    },
+    "43301": {
+      "name": "Toy Story Slinky Dog Bookends",
+      "price": 149.99,
+      "url": "https://www.lego.com/en-us/product/toy-story-slinky-dog-bookends-43301",
+      "retiring": false
+    },
+    "21357": {
+      "name": "Disney Pixar Luxo Jr.",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/disney-pixar-luxo-jr-21357",
+      "retiring": false
+    },
+    "43269": {
+      "name": "101 Dalmatians Puppy",
+      "price": 149.99,
+      "url": "https://www.lego.com/en-us/product/101-dalmatians-puppy-43269",
+      "retiring": false
+    },
+    "43296": {
+      "name": "Stitch & Scrump",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/stitch-scrump-43296",
+      "retiring": false
+    },
+    "43286": {
+      "name": "The Aristocats Adorable Marie",
+      "price": 34.99,
+      "url": "https://www.lego.com/en-us/product/the-aristocats-adorable-marie-43286",
+      "retiring": false
+    },
+    "43306": {
+      "name": "Lotso",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/lotso-43306",
+      "retiring": false
+    },
+    "43249": {
+      "name": "Stitch",
+      "price": 64.99,
+      "url": "https://www.lego.com/en-us/product/stitch-43249",
+      "retiring": false
+    },
+    "43257": {
+      "name": "Angel",
+      "price": 64.99,
+      "url": "https://www.lego.com/en-us/product/angel-43257",
+      "retiring": false
+    },
+    "43293": {
+      "name": "Kakamora",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/kakamora-43293",
+      "retiring": false
+    },
+    "43288": {
+      "name": "Sally's Flowerpot",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/sallys-flowerpot-43288",
+      "retiring": false
+    },
+    "43280": {
+      "name": "Beach Fun with Lilo & Stitch",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/beach-fun-with-lilo-stitch-43280",
+      "retiring": false
+    },
+    "43305": {
+      "name": "Piglet's Birthday Fun",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/piglets-birthday-fun-43305",
+      "retiring": false
+    },
+    "10941": {
+      "name": "Mickey & Minnie Birthday Train",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/mickey-minnie-birthday-train-10941",
+      "retiring": false
+    },
+    "43304": {
+      "name": "Blaze's Horse Ranch",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/blazes-horse-ranch-43304",
+      "retiring": false
+    },
+    "42687": {
+      "name": "Liann's Family House",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/lianns-family-house-42687",
+      "retiring": false
+    },
+    "42684": {
+      "name": "Unicorn Dream Caf\u00e9",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/unicorn-dream-cafe-42684",
+      "retiring": false
+    },
+    "42696": {
+      "name": "Animal Vet Clinic",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/animal-vet-clinic-42696",
+      "retiring": false
+    },
+    "42699": {
+      "name": "Beach House with Seals",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/beach-house-with-seals-42699",
+      "retiring": false
+    },
+    "42688": {
+      "name": "Horse Stable and Riding Academy",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/horse-stable-and-riding-academy-42688",
+      "retiring": false
+    },
+    "42681": {
+      "name": "Axolotl Adventure Boat",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/axolotl-adventure-boat-42681",
+      "retiring": false
+    },
+    "42703": {
+      "name": "Mermaid Roller Coaster Ride",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/mermaid-roller-coaster-ride-42703",
+      "retiring": false
+    },
+    "42674": {
+      "name": "Comic Book and Game Store",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/comic-book-and-game-store-42674",
+      "retiring": false
+    },
+    "42682": {
+      "name": "Nature Glamping Cabin",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/nature-glamping-cabin-42682",
+      "retiring": false
+    },
+    "42694": {
+      "name": "Pizza Truck",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/pizza-truck-42694",
+      "retiring": false
+    },
+    "42675": {
+      "name": "Unicorn Cake Delivery Car",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/unicorn-cake-delivery-car-42675",
+      "retiring": false
+    },
+    "42649": {
+      "name": "Heartlake City Candy Store",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/heartlake-city-sweet-shop-42649",
+      "retiring": false
+    },
+    "42701": {
+      "name": "Koala Habitat & Care Center",
+      "price": 64.99,
+      "url": "https://www.lego.com/en-us/product/koala-habitat-care-center-42701",
+      "retiring": false
+    },
+    "42700": {
+      "name": "Candy & Cupcake Ferris Wheel",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/candy-cupcake-ferris-wheel-42700",
+      "retiring": false
+    },
+    "42690": {
+      "name": "Forest Tea Party",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/forest-tea-party-42690",
+      "retiring": false
+    },
+    "42693": {
+      "name": "Creative Flower Shop",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/creative-flower-shop-42693",
+      "retiring": false
+    },
+    "42676": {
+      "name": "Fun Water Park Day",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/fun-water-park-day-42676",
+      "retiring": false
+    },
+    "21067": {
+      "name": "Tower Bridge",
+      "price": 227.49,
+      "url": "https://www.lego.com/en-us/product/tower-bridge-21067",
+      "retiring": false
+    },
+    "21066": {
+      "name": "New York City \u2013 The Big Apple",
+      "price": 139.99,
+      "url": "https://www.lego.com/en-us/product/new-york-city-the-big-apple-21066",
+      "retiring": false
+    },
+    "21064": {
+      "name": "Paris \u2013 City of Love",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/architecture-21064-21064",
+      "retiring": false
+    },
+    "21062": {
+      "name": "Trevi Fountain",
+      "price": 159.99,
+      "url": "https://www.lego.com/en-us/product/trevi-fountain-21062",
+      "retiring": false
+    },
+    "21065": {
+      "name": "Sagrada Fam\u00edlia",
+      "price": 799.99,
+      "url": "https://www.lego.com/en-us/product/sagrada-familia-21065",
+      "retiring": false
+    },
+    "21063": {
+      "name": "Neuschwanstein Castle",
+      "price": 279.99,
+      "url": "https://www.lego.com/en-us/product/neuschwanstein-castle-21063",
+      "retiring": false
+    },
+    "21061": {
+      "name": "Notre-Dame de Paris",
+      "price": 229.99,
+      "url": "https://www.lego.com/en-us/product/notre-dame-de-paris-21061",
+      "retiring": false
+    },
+    "21034": {
+      "name": "London",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/london-21034",
+      "retiring": false
+    },
+    "21375": {
+      "name": "Godzilla",
+      "price": 449.99,
+      "url": "https://www.lego.com/en-us/product/godzilla-21375",
+      "retiring": false
+    },
+    "21369": {
+      "name": "The X-Files",
+      "price": 199.99,
+      "url": "https://www.lego.com/en-us/product/the-x-files-21369",
+      "retiring": false
+    },
+    "21376": {
+      "name": "Orange Cat",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/orange-cat-21376",
+      "retiring": false
+    },
+    "21368": {
+      "name": "Peanuts: Snoopy's Doghouse",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/peanuts-snoopys-doghouse-21368",
+      "retiring": false
+    },
+    "21365": {
+      "name": "Love Birds",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/love-birds-21365",
+      "retiring": false
+    },
+    "21371": {
+      "name": "Wallace & Gromit",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/wallace-gromit-21371",
+      "retiring": false
+    },
+    "21366": {
+      "name": "Floating Sea Otters",
+      "price": 119.99,
+      "url": "https://www.lego.com/en-us/product/floating-sea-otters-21366",
+      "retiring": false
+    },
+    "21362": {
+      "name": "Mineral Collection",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/mineral-collection-21362",
+      "retiring": false
+    },
+    "21349": {
+      "name": "Tuxedo Cat",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/tuxedo-cat-21349",
+      "retiring": false
+    },
+    "21373": {
+      "name": "Downton Abbey",
+      "price": 349.99,
+      "url": "https://www.lego.com/en-us/product/downton-abbey-21373",
+      "retiring": false
+    },
+    "21354": {
+      "name": "Twilight The Cullen House",
+      "price": 219.99,
+      "url": "https://www.lego.com/en-us/product/twilight-the-cullen-house-21354",
+      "retiring": false
+    },
+    "21370": {
+      "name": "E.T. the Extra-Terrestrial",
+      "price": 139.99,
+      "url": "https://www.lego.com/en-us/product/et-the-extra-terrestrial-21370",
+      "retiring": false
+    },
+    "21372": {
+      "name": "La Catrina",
+      "price": 139.99,
+      "url": "https://www.lego.com/en-us/product/la-catrina-21372",
+      "retiring": false
+    },
+    "21361": {
+      "name": "Gremlins\u2122: Gizmo",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/gremlins-gizmo-21361",
+      "retiring": false
+    },
+    "21353": {
+      "name": "The Botanical Garden",
+      "price": 329.99,
+      "url": "https://www.lego.com/en-us/product/the-botanical-garden-21353",
+      "retiring": false
+    },
+    "21351": {
+      "name": "Disney Tim Burton's The Nightmare Before Christmas",
+      "price": 199.99,
+      "url": "https://www.lego.com/en-us/product/disney-tim-burtons-the-nightmare-before-christmas-21351",
+      "retiring": false
+    },
+    "31388": {
+      "name": "Wild Animals: Family of Koalas",
+      "price": 129.99,
+      "url": "https://www.lego.com/en-us/product/wild-animals-family-of-koalas-31388",
+      "retiring": false
+    },
+    "31387": {
+      "name": "Iconic Pirate Ship",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/iconic-pirate-ship-31387",
+      "retiring": false
+    },
+    "31377": {
+      "name": "Turtle with a Water Lily Flower",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/turtle-with-a-water-lily-flower-31377",
+      "retiring": false
+    },
+    "31384": {
+      "name": "Wild Animals: Colorful Hummingbird",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/wild-animals-colorful-hummingbird-31384",
+      "retiring": false
+    },
+    "31394": {
+      "name": "Cute Animals: Red Panda",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/cute-animals-red-panda-31394",
+      "retiring": false
+    },
+    "31147": {
+      "name": "Retro Camera",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/retro-camera-31147",
+      "retiring": false
+    },
+    "31163": {
+      "name": "Playful Cat",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/playful-cat-31163",
+      "retiring": false
+    },
+    "31379": {
+      "name": "Fierce Dinosaur",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/fierce-dinosaur-31379",
+      "retiring": false
+    },
+    "31390": {
+      "name": "Floral Art Decor Painting",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/floral-art-decor-painting-31390",
+      "retiring": false
+    },
+    "31173": {
+      "name": "Wild Animals: Tropical Toucan",
+      "price": 17.99,
+      "url": "https://www.lego.com/en-us/product/wild-animals-tropical-toucan-31173",
+      "retiring": false
+    },
+    "31381": {
+      "name": "Fierce Shark with a Treasure Chest",
+      "price": 34.99,
+      "url": "https://www.lego.com/en-us/product/fierce-shark-with-a-treasure-chest-31381",
+      "retiring": false
+    },
+    "31385": {
+      "name": "Sea Animals: Beautiful Dolphins",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/sea-animals-beautiful-dolphins-31385",
+      "retiring": false
+    },
+    "31382": {
+      "name": "Cute Animals: Playful Puppy Dog",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/cute-animals-playful-puppy-dog-31382",
+      "retiring": false
+    },
+    "31170": {
+      "name": "Wild Animals: Pink Flamingo",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/wild-animals-pink-flamingo-31170",
+      "retiring": false
+    },
+    "31392": {
+      "name": "Music Decor Piano with Cat",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/music-decor-piano-with-cat-31392",
+      "retiring": false
+    },
+    "31380": {
+      "name": "Retro Gaming Console",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/retro-gaming-console-31380",
+      "retiring": false
+    },
+    "31376": {
+      "name": "Cute Hamster with a Flower",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/cute-hamster-with-a-flower-31376",
+      "retiring": false
+    },
+    "10371": {
+      "name": "Cozy Plants",
+      "price": 22.99,
+      "url": "https://www.lego.com/en-us/product/cozy-plants-10371",
+      "retiring": false
+    },
+    "11505": {
+      "name": "Woodland Mushrooms",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/woodland-mushrooms-11505",
+      "retiring": false
+    },
+    "11513": {
+      "name": "Dark Flower Arrangement",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/dark-flower-arrangement-11513",
+      "retiring": false
+    },
+    "11502": {
+      "name": "Sunflower Bouquet",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/sunflower-bouquet-11502",
+      "retiring": false
+    },
+    "11511": {
+      "name": "Water Lilies",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/water-lilies-11511",
+      "retiring": false
+    },
+    "11503": {
+      "name": "Flower Wall",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/flower-wall-11503",
+      "retiring": false
+    },
+    "10343": {
+      "name": "Mini Orchid",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/mini-orchid-10343",
+      "retiring": false
+    },
+    "10349": {
+      "name": "Happy Plants",
+      "price": 22.99,
+      "url": "https://www.lego.com/en-us/product/happy-plants-10349",
+      "retiring": false
+    },
+    "11514": {
+      "name": "Cosmos Flowers",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/cosmos-flowers-11514",
+      "retiring": false
+    },
+    "11512": {
+      "name": "Hanging Golden Pothos",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/hanging-golden-pothos-11512",
+      "retiring": false
+    },
+    "11507": {
+      "name": "Olivia Rodrigo's Flower Bouquet",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/olivia-rodrigos-flower-bouquet-11507",
+      "retiring": false
+    },
+    "11506": {
+      "name": "Rocking Plants",
+      "price": 22.99,
+      "url": "https://www.lego.com/en-us/product/rocking-plants-11506",
+      "retiring": false
+    },
+    "10313": {
+      "name": "Wildflower Bouquet",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/wildflower-bouquet-10313",
+      "retiring": false
+    },
+    "10372": {
+      "name": "Hibiscus",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/hibiscus-10372",
+      "retiring": false
+    },
+    "11510": {
+      "name": "Magnolia Branches",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/magnolia-branches-11510",
+      "retiring": false
+    },
+    "10328": {
+      "name": "Bouquet of Roses",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/bouquet-of-roses-10328",
+      "retiring": false
+    },
+    "10344": {
+      "name": "Lucky Bamboo",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/lucky-bamboo-10344",
+      "retiring": false
+    },
+    "72046": {
+      "name": "Game Boy\u2122",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/game-boy-72046",
+      "retiring": false
+    },
+    "72037": {
+      "name": "Mario Kart\u2122 \u2013 Mario & Standard Kart",
+      "price": 169.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-mario-standard-kart-72037",
+      "retiring": false
+    },
+    "72050": {
+      "name": "Mario Kart\u2122 \u2013 Luigi & Mach 8",
+      "price": 179.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-luigi-mach-8-72050",
+      "retiring": false
+    },
+    "72051": {
+      "name": "Donkey Kong\u2122 Arcade",
+      "price": 199.99,
+      "url": "https://www.lego.com/en-us/product/donkey-kong-arcade-72051",
+      "retiring": false
+    },
+    "71441": {
+      "name": "Adventures with Interactive LEGO\u00ae Peach\u2122",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/adventures-with-interactive-lego-peach-71441",
+      "retiring": false
+    },
+    "72043": {
+      "name": "Mario Kart\u2122 \u2013 Interactive LEGO\u00ae Mario\u2122 & Standard Kart",
+      "price": 54.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-interactive-lego-mario-standard-kart-72043",
+      "retiring": false
+    },
+    "71440": {
+      "name": "Adventures with Interactive LEGO\u00ae Luigi\u2122",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/adventures-with-interactive-lego-luigi-71440",
+      "retiring": false
+    },
+    "72038": {
+      "name": "Mario Kart\u2122 \u2013 Wario & King Boo",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-wario-king-boo-72038",
+      "retiring": false
+    },
+    "72052": {
+      "name": "Mario's Pipe Jump",
+      "price": 9.99,
+      "url": "https://www.lego.com/en-us/product/marios-pipe-jump-72052",
+      "retiring": false
+    },
+    "72058": {
+      "name": "Bowser's Rumbling Race",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-bowsers-rumbling-race-72058",
+      "retiring": false
+    },
+    "72055": {
+      "name": "Mario's Beach Adventures",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/marios-beach-adventures-72055",
+      "retiring": false
+    },
+    "72060": {
+      "name": "Fire Mario & Bowser's Castle",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/fire-mario-bowsers-castle-72060",
+      "retiring": false
+    },
+    "72056": {
+      "name": "Luigi & Bowser Jr.'s Race",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-luigi-bowser-jrs-race-72056",
+      "retiring": false
+    },
+    "72057": {
+      "name": "Yoshi at Mario's House",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/yoshi-at-marios-house-72057",
+      "retiring": false
+    },
+    "72061": {
+      "name": "Fire Luigi vs. Koopa Troopa Battle",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/fire-luigi-vs-koopa-troopa-battle-72061",
+      "retiring": false
+    },
+    "72054": {
+      "name": "Racing with Mario",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/mario-kart-racing-with-mario-72054",
+      "retiring": false
+    },
+    "77984": {
+      "name": "Jurassic Park Jeep\u00ae Wrangler",
+      "price": 199.99,
+      "url": "https://www.lego.com/en-us/product/jurassic-park-jeep-wrangler-77984",
+      "retiring": false
+    },
+    "77985": {
+      "name": "Dinosaur Fossils: Triceratops",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/dinosaur-fossils-triceratops-77985",
+      "retiring": false
+    },
+    "77982": {
+      "name": "Spinosaurus Dinosaur Escape",
+      "price": 74.99,
+      "url": "https://www.lego.com/en-us/product/spinosaurus-dinosaur-escape-77982",
+      "retiring": false
+    },
+    "77983": {
+      "name": "Mosasaurus Dinosaur Boat Attack",
+      "price": 99.99,
+      "url": "https://www.lego.com/en-us/product/mosasaurus-dinosaur-boat-attack-77983",
+      "retiring": false
+    },
+    "77977": {
+      "name": "Baby Dinosaur: Pteranodon",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/baby-dinosaur-pteranodon-77977",
+      "retiring": false
+    },
+    "76976": {
+      "name": "Spinosaurus & Quetzalcoatlus Air Mission",
+      "price": 159.99,
+      "url": "https://www.lego.com/en-us/product/spinosaurus-quetzalcoatlus-air-mission-76976",
+      "retiring": false
+    },
+    "76975": {
+      "name": "T. rex River Escape",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/t-rex-river-escape-76975",
+      "retiring": false
+    },
+    "77978": {
+      "name": "Young T. rex Transport Truck",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/young-t-rex-transport-truck-77978",
+      "retiring": false
+    },
+    "77981": {
+      "name": "Velociraptor, Stegosaurus & Pteranodon Rescue",
+      "price": 49.99,
+      "url": "https://www.lego.com/en-us/product/velociraptor-stegosaurus-pteranodon-rescue-77981",
+      "retiring": false
+    },
+    "76969": {
+      "name": "Dinosaur Fossils: Triceratops Skull",
+      "price": 44.99,
+      "url": "https://www.lego.com/en-us/product/dinosaur-fossils-triceratops-skull-76969",
+      "retiring": false
+    },
+    "76974": {
+      "name": "Brick-Built Mosasaurus Boat Mission",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/brick-built-mosasaurus-boat-mission-76974",
+      "retiring": false
+    },
+    "854316": {
+      "name": "Baby Ankylosaurus Key Chain",
+      "price": 5.99,
+      "url": "https://www.lego.com/en-us/product/baby-ankylosaurus-key-chain-854316",
+      "retiring": false
+    },
+    "76968": {
+      "name": "Dinosaur Fossils: Tyrannosaurus rex",
+      "price": 249.99,
+      "url": "https://www.lego.com/en-us/product/dinosaur-fossils-tyrannosaurus-rex-76968",
+      "retiring": false
+    },
+    "76355": {
+      "name": "Batman Returns\u2122 Batmobile\u2122",
+      "price": 229.99,
+      "url": "https://www.lego.com/en-us/product/batman-returns-batmobile-76355",
+      "retiring": false
+    },
+    "40859": {
+      "name": "Golden Age Superman\u2122 and Batman\u2122 Figures",
+      "price": 24.99,
+      "url": "https://www.lego.com/en-us/product/golden-age-superman-and-batman-figures-40859",
+      "retiring": false
+    },
+    "76330": {
+      "name": "Batman\u2122 Logo",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/batman-logo-76330",
+      "retiring": false
+    },
+    "42239": {
+      "name": "Batmobile\u2122 Tumbler",
+      "price": 189.99,
+      "url": "https://www.lego.com/en-us/product/batmobile-tumbler-42239",
+      "retiring": false
+    },
+    "76332": {
+      "name": "The Batman\u2122 Batmobile\u2122",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/the-batman-batmobile-76332",
+      "retiring": false
+    },
+    "76331": {
+      "name": "Batman v Superman\u2122 Batmobile\u2122",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/batman-v-superman-batmobile-76331",
+      "retiring": false
+    },
+    "67012": {
+      "name": "The Joker\u2122 Wall Art Comic Cover",
+      "price": 169.99,
+      "url": "https://www.lego.com/en-us/product/the-joker-wall-art-comic-cover-67012",
+      "retiring": false
+    },
+    "76333": {
+      "name": "Batman & Robin\u2122 Batmobile\u2122",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/batman-robin-batmobile-76333",
+      "retiring": false
+    },
+    "67009": {
+      "name": "Arkham Batman\u2122 Batmobile\u2122",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/arkham-batman-batmobile-67009",
+      "retiring": false
+    },
+    "40994": {
+      "name": "Batman\u2122 Figures 10th Anniversary",
+      "price": 39.99,
+      "url": "https://www.lego.com/en-us/product/batman-figures-10th-anniversary-40994",
+      "retiring": false
+    },
+    "854235": {
+      "name": "Batman\u2122 Key Chain",
+      "price": 5.99,
+      "url": "https://www.lego.com/en-us/product/batman-keyring-854235",
+      "retiring": false
+    },
+    "67008": {
+      "name": "Batman Returns\u2122 Batmobile\u2122 & Duck",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/batman-returns-batmobile-duck-67008",
+      "retiring": false
+    },
+    "854320": {
+      "name": "Batgirl\u2122 Key Chain",
+      "price": 5.99,
+      "url": "https://www.lego.com/en-us/product/batgirl-key-chain-854320",
+      "retiring": false
+    },
+    "76300": {
+      "name": "Arkham Asylum\u2122",
+      "price": 299.99,
+      "url": "https://www.lego.com/en-us/product/arkham-asylum-76300",
+      "retiring": false
+    },
+    "75647": {
+      "name": "Gum-Gum Fruit",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/gum-gum-fruit-75647",
+      "retiring": false
+    },
+    "75643": {
+      "name": "Tony Tony Chopper",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/tony-tony-chopper-75643",
+      "retiring": false
+    },
+    "75645": {
+      "name": "Battle at Drum Castle",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/battle-at-drum-castle-75645",
+      "retiring": false
+    },
+    "75640": {
+      "name": "The Baratie Floating Restaurant",
+      "price": 329.99,
+      "url": "https://www.lego.com/en-us/product/the-baratie-floating-restaurant-75640",
+      "retiring": false
+    },
+    "75646": {
+      "name": "Garp's Marine Battleship",
+      "price": 179.99,
+      "url": "https://www.lego.com/en-us/product/garps-marine-battleship-75646",
+      "retiring": false
+    },
+    "75642": {
+      "name": "Showdown with Captain Smoker",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/showdown-with-captain-smoker-75642",
+      "retiring": false
+    },
+    "75644": {
+      "name": "Dorry vs. Brogy \u2013 Giants of Little Garden",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/dorry-vs-brogy-giants-of-little-garden-75644",
+      "retiring": false
+    },
+    "75637": {
+      "name": "Buggy the Clown's Circus Tent",
+      "price": 54.99,
+      "url": "https://www.lego.com/en-us/product/buggy-the-clowns-circus-tent-75637",
+      "retiring": false
+    },
+    "75639": {
+      "name": "The Going Merry Pirate Ship",
+      "price": 139.99,
+      "url": "https://www.lego.com/en-us/product/the-going-merry-pirate-ship-75639",
+      "retiring": false
+    },
+    "75641": {
+      "name": "Dr. Hiriluk's Hideout",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/dr-hiriluks-hideout-75641",
+      "retiring": false
+    },
+    "72160": {
+      "name": "Arcanine",
+      "price": 109.99,
+      "url": "https://www.lego.com/en-us/product/arcanine-72160",
+      "retiring": false
+    },
+    "72150": {
+      "name": "Munchlax",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/munchlax-72150",
+      "retiring": false
+    },
+    "72153": {
+      "name": "Venusaur, Charizard and Blastoise",
+      "price": 649.99,
+      "url": "https://www.lego.com/en-us/product/venusaur-charizard-and-blastoise-72153",
+      "retiring": false
+    },
+    "72168": {
+      "name": "Rayquaza",
+      "price": 129.99,
+      "url": "https://www.lego.com/en-us/product/rayquaza-72168",
+      "retiring": false
+    },
+    "72152": {
+      "name": "Pikachu and Pok\u00e9 Ball",
+      "price": 199.99,
+      "url": "https://www.lego.com/en-us/product/pikachu-and-poke-ball-72152",
+      "retiring": false
+    },
+    "72154": {
+      "name": "Iconic Trainer Moments Pok\u00e9 Ball",
+      "price": 299.99,
+      "url": "https://www.lego.com/en-us/product/iconic-trainer-moments-poke-ball-72154",
+      "retiring": false
+    },
+    "854332": {
+      "name": "Red Key Chain",
+      "price": 5.99,
+      "url": "https://www.lego.com/en-us/product/lel-854332-854332",
+      "retiring": false
+    },
+    "72151": {
+      "name": "Eevee",
+      "price": 59.99,
+      "url": "https://www.lego.com/en-us/product/eevee-72151",
+      "retiring": false
+    },
+    "40868": {
+      "name": "Up-Scaled Red Minifigure",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/up-scaled-red-minifigure-40868",
+      "retiring": false
+    },
+    "72164": {
+      "name": "SMART Play\u2122: Training House with Pikachu",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-training-house-with-pikachu-72164",
+      "retiring": false
+    },
+    "72157": {
+      "name": "SMART Play\u2122: Charmander and Geodude's Cavern Clash",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-charmander-and-geodudes-cavern-clash-72157",
+      "retiring": false
+    },
+    "72167": {
+      "name": "SMART Play\u2122: Charizard vs. Jolteon Ultimate Battle",
+      "price": 119.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-charizard-vs-jolteon-ultimate-battle-72167",
+      "retiring": false
+    },
+    "72156": {
+      "name": "SMART Play\u2122: Trainer's Buggy Adventure with Squirtle",
+      "price": 29.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-trainers-buggy-adventure-with-squirtle-72156",
+      "retiring": false
+    },
+    "72155": {
+      "name": "SMART Play\u2122: Berry Bash with Bulbasaur and Bidoof",
+      "price": 19.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-berry-bash-with-bulbasaur-and-bidoof-72155",
+      "retiring": false
+    },
+    "72163": {
+      "name": "SMART Play\u2122: Mewtwo's Lab Break",
+      "price": 69.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-mewtwos-lab-break-72163",
+      "retiring": false
+    },
+    "72159": {
+      "name": "SMART Play\u2122: Jigglypuff Concert",
+      "price": 14.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-jigglypuff-concert-72159",
+      "retiring": false
+    },
+    "72158": {
+      "name": "SMART Play\u2122: Sprigatito, Fuecoco and Quaxly Battle",
+      "price": 34.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-sprigatito-fuecoco-and-quaxly-battle-72158",
+      "retiring": false
+    },
+    "72166": {
+      "name": "SMART Play\u2122: Cubone and Gengar's Spooky Showdown",
+      "price": 89.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-cubone-and-gengars-spooky-showdown-72166",
+      "retiring": false
+    },
+    "72165": {
+      "name": "SMART Play\u2122: Umbreon vs. Garchomp Championship Battle",
+      "price": 79.99,
+      "url": "https://www.lego.com/en-us/product/smart-play-umbreon-vs-garchomp-championship-battle-72165",
+      "retiring": false
     }
   },
-  "retiring_at": 1796793206.6935148
+  "retiring_at": 1796793206.6935148,
+  "at": 1796793525.7935586
 }
