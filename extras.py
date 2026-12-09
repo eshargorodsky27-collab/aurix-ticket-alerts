@@ -512,7 +512,8 @@ def run_track(cfg, P):
     if not os.environ.get("APIFY_TOKEN"):
         return print("[track] skipped: APIFY_TOKEN not set")
     from apify_util import run_actor, worker_call
-    st = P.state.setdefault("track_sh", {})
+    src = c.get("source", "seatgeek")
+    st = P.state.setdefault(f"track_{src}", {})
     P.state.pop("track_events", None)
     res = worker_call("/tk-users", {}) or {}
     wants = [(uid, t) for uid, ts in (res.get("users") or {}).items() for t in ts]
@@ -535,33 +536,65 @@ def run_track(cfg, P):
         tiers_wanted = {t.get("seats", "any") for _, t in group}
         secs = [x for x, t in (ev.get("sections") or {}).items() if t in tiers_wanted]
         qtys = {int(t.get("qty") or 2) for _, t in group}
-        inp = {"mode": "listings", "maxEvents": 1, "maxResults": c.get("first_rows", 150)}
-        if len(qtys) == 1:
-            inp["quantity"] = qtys.pop()
-        if first:
-            m = re.search(r"https?://\S*stubhub\.com/\S+", group[0][1]["q"])
-            inp.update({"startUrls": [{"url": m.group(0)}]} if m else {"searchQueries": [q]})
-        else:
-            inp["startUrls"] = [{"url": ev["url"]}]
-            if "any" not in tiers_wanted and secs:      # later checks only pull the sections people asked for
-                inp.update({"maxResults": c.get("rows", 40), "sections": secs[:80]})
-            else:
-                inp["maxResults"] = c.get("rows_any", 100)
-        try:
-            raw = run_actor("scrapersdelight/stubhub-scraper", inp, timeout=240)
-        except Exception as e:
-            print(f"[warn] track '{q}': {str(e)[:200]}")
-            continue
         rows = []
-        for r in raw:
-            m = re.search(r"/event/(\d+)", str(r.get("listingUrl") or ""))
-            if r.get("recordType") == "event" or not m or not r.get("price"):
+        if src == "seatgeek":
+            inp = {"includeListings": True, "maxResults": c.get("first_rows", 150)}
+            if first:
+                m = re.search(r"https?://\S*seatgeek\.com/\S+", group[0][1]["q"])
+                inp.update({"eventUrl": m.group(0)} if m else {"query": q})
+            else:
+                inp["eventId"] = ev["id"]
+                if "any" not in tiers_wanted and secs:      # later checks only pull the cheapest seats in the areas people asked for
+                    inp.update({"maxResults": c.get("rows", 15), "listingFilters": {"sections": secs[:80], "sort": "price"}})
+                else:
+                    inp.update({"maxResults": c.get("rows_any", 30), "listingFilters": {"sort": "price"}})
+            try:
+                raw = run_actor("lentic_clockss/seatgeek-scraper", inp, timeout=240)
+            except Exception as e:
+                print(f"[warn] track '{q}': {str(e)[:200]}")
                 continue
-            rows.append({"eventId": m.group(1), "title": r.get("eventName"), "day": str(r.get("eventDate") or ""),
-                         "time": str(r.get("eventTime") or ""), "venueName": r.get("venueName"),
-                         "section": r.get("section") or r.get("zone"), "row": r.get("row"), "priceWithFees": r.get("price"),
-                         "quantity": r.get("ticketsAvailable") or r.get("maxQuantity") or 1, "splitQuantities": r.get("splits") or None,
-                         "url": str(r.get("listingUrl"))[: m.end()]})
+            for r in raw:
+                utc = str(r.get("datetimeUtc") or "")[:19]
+                if not r.get("section") or not (r.get("priceWithFees") or r.get("price")) or (first and utc and utc < NOW.isoformat()[:19]):
+                    continue
+                try:
+                    et = datetime.fromisoformat(utc) - timedelta(hours=5)
+                    day, tm = et.strftime("%Y-%m-%d"), et.strftime("%-I:%M %p ET")
+                except ValueError:
+                    day, tm = utc[:10], ""
+                rows.append({"eventId": str(r.get("eventId")), "title": r.get("title"), "day": day, "time": tm, "utc": utc,
+                             "venueName": r.get("venueName"), "section": str(r.get("section")).strip(), "row": r.get("row"),
+                             "priceWithFees": r.get("priceWithFees") or r.get("price"), "quantity": r.get("quantity") or 1,
+                             "splitQuantities": r.get("splitQuantities") or None,
+                             "url": re.sub(r"[?#].*$", "", str(r.get("url") or "")) or None})
+            rows.sort(key=lambda r: r["utc"])       # the soonest matching event wins
+        else:
+            inp = {"mode": "listings", "maxEvents": 1, "maxResults": c.get("first_rows", 150)}
+            if len(qtys) == 1:
+                inp["quantity"] = qtys.pop()
+            if first:
+                m = re.search(r"https?://\S*stubhub\.com/\S+", group[0][1]["q"])
+                inp.update({"startUrls": [{"url": m.group(0)}]} if m else {"searchQueries": [q]})
+            else:
+                inp["startUrls"] = [{"url": ev["url"]}]
+                if "any" not in tiers_wanted and secs:      # later checks only pull the sections people asked for
+                    inp.update({"maxResults": c.get("rows", 40), "sections": secs[:80]})
+                else:
+                    inp["maxResults"] = c.get("rows_any", 100)
+            try:
+                raw = run_actor("scrapersdelight/stubhub-scraper", inp, timeout=240)
+            except Exception as e:
+                print(f"[warn] track '{q}': {str(e)[:200]}")
+                continue
+            for r in raw:
+                m = re.search(r"/event/(\d+)", str(r.get("listingUrl") or ""))
+                if r.get("recordType") == "event" or not m or not r.get("price"):
+                    continue
+                rows.append({"eventId": m.group(1), "title": r.get("eventName"), "day": str(r.get("eventDate") or ""),
+                             "time": str(r.get("eventTime") or ""), "venueName": r.get("venueName"),
+                             "section": r.get("section") or r.get("zone"), "row": r.get("row"), "priceWithFees": r.get("price"),
+                             "quantity": r.get("ticketsAvailable") or r.get("maxQuantity") or 1, "splitQuantities": r.get("splits") or None,
+                             "url": str(r.get("listingUrl"))[: m.end()]})
         ev["t"] = int(time.time())
         if first:
             if not rows:
@@ -655,7 +688,7 @@ def main():
             print(f"[error] {name}: {type(e).__name__}: {e}")
     cut = time.time() - 60 * 86400
     for feed, seen in state.items():
-        if feed not in ("ticket_prices", "track_events", "track_sh") and isinstance(seen, dict):
+        if feed != "ticket_prices" and not feed.startswith("track_") and isinstance(seen, dict):
             for k in [k for k, v in seen.items() if isinstance(v, int) and v < cut]:
                 del seen[k]
     if not a.dry_run:
