@@ -218,53 +218,89 @@ def run_gov(cfg, P):
 
 
 # ---------------------------------------------------------------- Pokemon price movers
-SEALED_RE = re.compile(r"booster box|elite trainer box|booster bundle|premium collection|ultra[- ]premium|display|tin\b|case\b|blister|build & battle|collection box|booster pack", re.I)
+SEALED_RE = re.compile(r"booster|elite trainer|collection|bundle|display|\btin\b|\bcase\b|blister|build & battle|\bbox\b|\bpack\b|code card|binder|sleeves|playmat|deck", re.I)
+SEALED_KINDS = [("Booster Box", re.compile(r"booster box$", re.I)), ("ETB", re.compile(r"elite trainer box$", re.I)),
+                ("Bundle", re.compile(r"booster bundle$", re.I))]
 
 
-def tcg_digest(c, P, items, week, today):
-    """Once a day: what is climbing, the chase cards, sealed prices, and copies listed under market."""
-    if P.seen("tcg", "digest:" + today) or not items:
+def tcg_digest(c, P, items, week, today, prev_day):
+    """Once a day, built around the sets people are opening right now: the newest set's chase cards, what is
+    moving, what sealed product of current sets costs, and singles listed under market."""
+    if P.seen("tcg", "digest2:" + today) or not items:
         return
-    link = lambda x: f"[{x['name'][:60]}]({x['url']})"
+    short = lambda n: re.sub(r"^(SV\d*|ME\d*|SWSH\d*)\s*[:\-]\s*", "", n)[:28]
+    link = lambda x, n=52: f"[{x['name'].replace(' (Holofoil)', '')[:n]}]({x['url']})"
+    sets = sorted({(x["rel"], x["set"]) for x in items}, reverse=True)
+    current = [n for _, n in sets[: c.get("digest_sets", 5)]]
     cards = [x for x in items if not SEALED_RE.search(x["name"])]
-    sealed = [x for x in items if SEALED_RE.search(x["name"])]
     parts = []
-    base = (week.get("before") or {}) if week.get("day") == today else week     # the older weekly snapshot
-    old = (base or {}).get("prices") or {}
-    if old and base.get("day") != today:
-        ups = sorted([dict(x, pct=(x["m"] - old[x["k"]]) / old[x["k"]] * 100, was=old[x["k"]]) for x in items
-                      if old.get(x["k"]) and x["m"] >= c.get("digest_min", 15)], key=lambda x: -x["pct"])
-        ups = [x for x in ups if x["pct"] >= 10][:6]
-        if ups:
-            parts.append(f"**📈 Climbing since {base['day'][5:]}**\n" + "\n".join(
-                f"{link(x)} · ${x['was']:,.0f} → **${x['m']:,.0f}** ({x['pct']:+.0f}%) · *{x['set'][:30]}*" for x in ups))
-    top = sorted(cards, key=lambda x: -x["m"])[:8]
-    if top:
-        parts.append("**💎 Chase cards in the newest sets**\n" + "\n".join(f"{link(x)} · **${x['m']:,.0f}** · *{x['set'][:30]}*" for x in top))
-    box = sorted([x for x in sealed if x["m"] >= 30], key=lambda x: -x["m"])[:7]
-    if box:
-        parts.append("**📦 Sealed product prices**\n" + "\n".join(f"{link(x)} · **${x['m']:,.0f}**" for x in box))
-    under = sorted([x for x in items if x.get("low") and x["m"] >= c.get("under_min", 25) and x["low"] <= x["m"] * c.get("under_ratio", 0.8)],
-                   key=lambda x: -(x["m"] - x["low"]))[:6]
+    if sets:
+        rel, newest = sets[0]
+        top = sorted([x for x in cards if x["set"] == newest], key=lambda x: -x["m"])[:5]
+        if top:
+            parts.append(f"**🆕 Newest set: {short(newest)}** (out {rel[5:]})\n" + "\n".join(f"{link(x)} · **${x['m']:,.0f}**" for x in top))
+
+    def movers(old, label):
+        ups = [dict(x, pct=(x["m"] - old[x["k"]]) / old[x["k"]] * 100, was=old[x["k"]]) for x in cards
+               if old.get(x["k"]) and x["m"] >= c.get("digest_min", 15) and x["set"] in current]
+        up = sorted([x for x in ups if x["pct"] >= 8], key=lambda x: -x["pct"])[:5]
+        dn = sorted([x for x in ups if x["pct"] <= -8], key=lambda x: x["pct"])[:3]
+        fmt = lambda x: f"{link(x, 44)} · ${x['was']:,.0f} → **${x['m']:,.0f}** ({x['pct']:+.0f}%)"
+        if up:
+            parts.append(f"**📈 Heating up {label}**\n" + "\n".join(fmt(x) for x in up))
+        if dn:
+            parts.append(f"**📉 Cooling off {label}**\n" + "\n".join(fmt(x) for x in dn))
+
+    base = (week.get("before") or {}) if week.get("day") == today else week
+    if (base or {}).get("prices") and base.get("day") != today:
+        movers(base["prices"], f"since {base['day'][5:]}")
+    elif prev_day.get("prices") and prev_day.get("day") != today:
+        movers(prev_day["prices"], "since yesterday")
+    chase = []
+    for n in current[1:]:
+        best = max([x for x in cards if x["set"] == n], key=lambda x: x["m"], default=None)
+        if best:
+            chase.append(f"*{short(n)}*: {link(best, 40)} · **${best['m']:,.0f}**")
+    if chase:
+        parts.append("**💎 Top card in each current set**\n" + "\n".join(chase))
+    rows = []
+    for n in current:
+        got = []
+        for label, rx in SEALED_KINDS:
+            hit = [x for x in items if x["set"] == n and x["m"] >= 15 and rx.search(x["name"].strip()) and "pokemon center" not in x["name"].lower()]
+            if hit:
+                got.append(f"{label} **${min(h['m'] for h in hit):,.0f}**")
+        if got:
+            rows.append(f"*{short(n)}*: " + " · ".join(got))
+    if rows:
+        parts.append("**📦 Sealed, current sets** (what they resell for; compare with the store price)\n" + "\n".join(rows))
+    under = sorted([x for x in cards if x.get("low") and x["set"] in current and x["m"] >= c.get("under_min", 25)
+                    and x["low"] <= x["m"] * c.get("under_ratio", 0.8)], key=lambda x: -(x["m"] - x["low"]))[:5]
     if under:
-        parts.append("**🏷️ Copies listed under market**\n" + "\n".join(
-            f"{link(x)} · from **${x['low']:,.0f}** vs ${x['m']:,.0f} market ({(1 - x['low'] / x['m']) * 100:.0f}% under)" for x in under))
+        parts.append("**🏷️ Listed under market right now**\n" + "\n".join(
+            f"{link(x, 44)} · from **${x['low']:,.0f}** vs ${x['m']:,.0f} ({(1 - x['low'] / x['m']) * 100:.0f}% under)" for x in under))
     if not parts:
         return
     desc = ""
-    for p in parts:                                  # stay inside Discord's 4096-character embed limit
+    for p in parts:                                  # stay inside Discord's embed limit
         if len(desc) + len(p) + 2 <= 4000:
             desc += ("\n\n" if desc else "") + p
     emb = {"title": f"🎴 Pokémon card market · {NOW.strftime('%b %d')}", "color": 0xFACC15, "description": desc,
-           "footer": {"text": "Market prices for the newest sets · price data, not financial advice · cheapest copies are often played condition"}}
-    P.post("tcg", "digest:" + today, c["channel_id"], emb)
+           "footer": {"text": "Near-mint market prices for the current sets · price data, not financial advice · the cheapest copies are often played condition"}}
+    P.post("tcg", "digest2:" + today, c["channel_id"], emb)
     print(f"[tcg] digest posted ({len(parts)} sections)")
+    if P.dry:
+        print(desc[:1800])
 
 
 def run_tcg(cfg, P):
     c = cfg["tcg"]
     base = "https://tcgcsv.com/tcgplayer/3"
-    groups = [g for g in get_json(f"{base}/groups")["results"] if (g.get("publishedOn") or "") <= NOW.isoformat()]
+    not_a_set = re.compile(r"miscellaneous|promo|pop series|trainer kit|league|energ|deck|championship|jumbo|prize pack|mcdonald|"
+                           r"first partner|trick or trade|battle academy|my first|sample|best of|celebrations|classic|trading card game", re.I)
+    oldest = (NOW - timedelta(days=c.get("set_days", 540))).isoformat()
+    groups = [g for g in get_json(f"{base}/groups")["results"]
+              if oldest <= (g.get("publishedOn") or "") <= NOW.isoformat() and not g.get("isSupplemental") and not not_a_set.search(g.get("name") or "")]
     groups.sort(key=lambda g: g.get("publishedOn") or "", reverse=True)
     prev = load_json("tcg_prices.json", {})
     today, cur, movers, items = NOW.strftime("%Y-%m-%d"), {}, [], []
@@ -285,7 +321,7 @@ def run_tcg(cfg, P):
             k = f"{pr['productId']}|{pr.get('subTypeName')}"
             cur[k] = m
             sub0 = pr.get("subTypeName") or ""
-            items.append({"k": k, "m": m, "low": pr.get("lowPrice"), "url": p.get("url"), "set": g["name"],
+            items.append({"k": k, "m": m, "low": pr.get("lowPrice"), "url": p.get("url"), "set": g["name"], "rel": (g.get("publishedOn") or "")[:10],
                           "name": p["name"] + (f" ({sub0})" if sub0 and sub0 != "Normal" else "")})
             old = (prev.get("prices") or {}).get(k)
             if old and m >= c.get("min_price", 10) and abs(m - old) >= c.get("min_change", 5):
@@ -299,7 +335,7 @@ def run_tcg(cfg, P):
         if not week or (NOW.date() - datetime.strptime(week["day"], "%Y-%m-%d").date()).days >= 7:
             week = {"day": today, "prices": cur, "before": week.get("prices") and {"day": week["day"], "prices": week["prices"]}}
         save_json("tcg_prices.json", {"day": today, "prices": cur, "week": week})
-    tcg_digest(c, P, items, week, today)
+    tcg_digest(c, P, items, week, today, prev)
     if not prev.get("prices"):
         return print(f"[tcg] first run: saved {len(cur)} prices, movers start tomorrow")
     if P.seen("tcg", today) or not movers:
