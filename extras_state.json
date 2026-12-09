@@ -355,10 +355,12 @@
       "last": {}
     }
   },
-  "track_seatgeek_v2": {
+  "track_seatgeek_v3": {
     "76ers pistons": {
-      "t": 1796797159,
-      "last": {},
+      "t": 1796797377,
+      "last": {
+        "floor:2": 3169.48
+      },
       "id": "18499421",
       "title": "Detroit Pistons at Philadelphia 76ers",
       "venue": "Xfinity Mobile Arena",
@@ -375,6 +377,7 @@
         "Club Box 23": "suite",
         "Club Box 24": "suite",
         "Club Box 3": "suite",
+        "North Floor": "floor",
         "Section 101": "lower",
         "Section 102": "lower",
         "Section 103": "lower",
@@ -394,6 +397,7 @@
         "Section 118": "lower",
         "Section 119": "lower",
         "Section 120": "lower",
+        "Section 121": "lower",
         "Section 121 A": "lower",
         "Section 122": "lower",
         "Section 123": "lower",
@@ -405,9 +409,11 @@
         "Section 205 A": "upper",
         "Section 206": "upper",
         "Section 207 A": "upper",
+        "Section 208": "upper",
         "Section 209": "upper",
         "Section 209 A": "upper",
         "Section 210 A": "upper",
+        "Section 211": "upper",
         "Section 212": "upper",
         "Section 213": "upper",
         "Section 214": "upper",
@@ -425,6 +431,8 @@
         "Section 224": "upper",
         "Section R 106": "lower",
         "Section R 108": "lower",
+        "Section R 120": "lower",
+        "Suite 12": "suite",
         "Suite 60": "suite"
       }
     }
