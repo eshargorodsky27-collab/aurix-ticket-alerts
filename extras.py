@@ -274,7 +274,7 @@ def tcg_digest(c, P, items, week, today, prev_day):
             rows.append(f"*{short(n)}*: " + " · ".join(got))
     if rows:
         parts.append("**📦 Sealed, current sets** (what they resell for; compare with the store price)\n" + "\n".join(rows))
-    under = sorted([x for x in cards if x.get("low") and x["set"] in current and x["m"] >= c.get("under_min", 25)
+    under = sorted([x for x in cards if x.get("low") and x["set"] in current and c.get("under_min", 25) <= x["m"] <= c.get("under_max", 300)
                     and x["low"] <= x["m"] * c.get("under_ratio", 0.8)], key=lambda x: -(x["m"] - x["low"]))[:5]
     if under:
         parts.append("**🏷️ Listed under market right now**\n" + "\n".join(
@@ -328,7 +328,7 @@ def run_tcg(cfg, P):
                 pct = (m - old) / old * 100
                 if abs(pct) >= c.get("min_pct", 15):
                     sub = pr.get("subTypeName") or ""
-                    movers.append({"pct": pct, "old": old, "new": m, "url": p.get("url"), "set": g["name"],
+                    movers.append({"pct": pct, "old": old, "new": m, "url": p.get("url"), "set": g["name"], "k": k,
                                    "name": p["name"] + (f" ({sub})" if sub and sub != "Normal" else "")})
     week = prev.get("week") or {}
     if prev.get("day") != today:  # compare against yesterday, so only roll the snapshot once a day
@@ -336,6 +336,17 @@ def run_tcg(cfg, P):
             week = {"day": today, "prices": cur, "before": week.get("prices") and {"day": week["day"], "prices": week["prices"]}}
         save_json("tcg_prices.json", {"day": today, "prices": cur, "week": week})
     tcg_digest(c, P, items, week, today, prev)
+    # out-of-the-blue jumps get their own alert the moment they show up, instead of waiting for the daily list
+    spikes = sorted([x for x in movers if x["pct"] >= c.get("spike_pct", 40) and x["new"] - x["old"] >= c.get("spike_min", 15)
+                     and x["new"] >= c.get("spike_price", 25)], key=lambda x: -x["pct"])
+    for x in spikes[: c.get("spike_max", 5)]:
+        emb = {"title": f"🚀 Price spike · {x['name'][:200]}", "url": x["url"], "color": 0xF97316,
+               "description": f"**${x['old']:,.2f} → ${x['new']:,.2f}** ({x['pct']:+.0f}%) since yesterday\n*{x['set']}*\n"
+                              f"[See listings]({x['url']})",
+               "footer": {"text": "Market price jump · sudden spikes often cool off, check recent sales before buying"}}
+        P.post("tcg", f"spike:{x['k']}:{today}", c["channel_id"], emb)
+    if spikes:
+        print(f"[tcg] {len(spikes)} spikes")
     if not prev.get("prices"):
         return print(f"[tcg] first run: saved {len(cur)} prices, movers start tomorrow")
     if P.seen("tcg", today) or not movers:
