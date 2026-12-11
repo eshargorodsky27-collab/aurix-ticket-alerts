@@ -1,8 +1,25 @@
 {
-  "searches": ["price mistake", "price error", "pricing error", "glitch", "PM"],
+  "searches": [
+    "price mistake",
+    "price error",
+    "pricing error",
+    "glitch",
+    "PM"
+  ],
   "max_age_hours": 1,
   "min_thumbs": -5,
   "ping_thumbs": 25,
   "max_posts_per_run": 8,
-  "exclude": []
+  "exclude": [],
+  "every_seconds": 30,
+  "history": {
+    "_note": "Catches items another feed posted before at a much higher price. drop_pct = % under the item's 30-day low that counts as a price error; slip_ratio = a price under this share of the low on an item normally worth slip_min_low+ counts as a decimal slip.",
+    "enabled": true,
+    "drop_pct": 50,
+    "slip_ratio": 0.12,
+    "slip_min_low": 50,
+    "min_points": 2,
+    "min_price": 5,
+    "cooldown_hours": 48
+  }
 }

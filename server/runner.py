@@ -2,6 +2,7 @@
 """Aurix always-on runner: replaces the GitHub Actions + Cloudflare-cron setup on our own server.
 
 - Runs every feed on its own schedule (local flips every 15 min, 24/7 by default).
+- Price errors run as an always-on loop that checks every 30 seconds.
 - Never runs two copies of the same job; a stuck job is killed at its timeout.
 - Pulls code updates from GitHub every 10 minutes without touching saved state.
 - Sends a heartbeat to the Cloudflare bot every minute. While heartbeats arrive, Cloudflare stops
@@ -27,6 +28,8 @@ LOGS = os.path.join(BASE, "logs")
 ET = ZoneInfo("America/New_York")
 STATE_FILES = ("state", "comps_cache", "_geo")  # any .json with these in its name is state, never overwritten
 LF_EVERY = int(os.environ.get("LOCALFLIPS_EVERY_MIN", "15"))
+TICK = 15                      # seconds between checks for due jobs
+ALWAYS_ON = {"price-errors"}   # long loops that shouldn't hold up code updates
 
 
 def daytime(t):  # 8 AM - 10 PM Eastern
@@ -37,7 +40,9 @@ def daytime(t):  # 8 AM - 10 PM Eastern
 JOBS = [
     ("localflips", ["localflips.py"], LF_EVERY, None, 13 * 60),
     ("alerts", ["alerts.py"], 15, None, 10 * 60),
-    ("price-errors", ["deals.py"], 15, None, 10 * 60),
+    # price errors run as a loop that checks every 30s for 30 min, then exits so new code is picked up;
+    # the runner starts the next loop within 15s
+    ("price-errors", ["deals.py", "--loop"], 1, None, 40 * 60),
     ("hotdeals", ["hotdeals.py"], 60, None, 15 * 60),
     ("travel", ["travel.py"], 60, None, 15 * 60),
     ("restocks", ["restocks.py"], 60, daytime, 20 * 60),
@@ -99,6 +104,7 @@ def main():
     running = {}  # name -> (Popen, started, timeout)
     status = {}
     last_sync = time.time()
+    last_hb = 0
     while True:
         now = time.time()
         et = datetime.now(ET)
@@ -127,13 +133,15 @@ def main():
             last_run[name] = now
             log(f"[start] {name}")
         json.dump(last_run, open(os.path.join(RUN, "runner_state.json"), "w"))
-        if now - last_sync > 600 and not running:
+        if now - last_sync > 600 and not (set(running) - ALWAYS_ON):
             sync_code()
             last_sync = now
         if et.hour == 4:
             backup()
-        heartbeat({**status, "_running": list(running)})
-        time.sleep(60)
+        if now - last_hb >= 60:
+            heartbeat({**status, "_running": list(running)})
+            last_hb = now
+        time.sleep(TICK)
 
 
 if __name__ == "__main__":
