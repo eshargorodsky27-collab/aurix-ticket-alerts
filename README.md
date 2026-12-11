@@ -73,8 +73,20 @@ TM_API_KEY=yourkey python3 alerts.py --dry-run
 
 ## Price errors (Slickdeals)
 
-`deals.py` checks Slickdeals' public search feeds every run for posts reported as a
+`deals.py` checks Slickdeals' public search feeds for posts reported as a
 price mistake, pricing error or glitch, and posts them to #price-errors.
+
+- On the server it runs with `--loop`: every 30 seconds it reads all the searches at once and
+  posts each new error the moment it's found. Members' pings ride on the post; their DMs
+  (/watch and /alerts) go out in the background right after, so the next post never waits.
+  Speed settings in `/opt/aurix/.env`: `PRICE_ERRORS_EVERY_SEC` (default 30, min 15) and
+  `PRICE_ERRORS_LOOP_MIN` (default 30; the loop then restarts to pick up new code).
+- Each post logs a `[timing]` line with the seconds from listing to post
+  (`tail -f /opt/aurix/logs/price-errors.log`). The last 50 are in `deals_state.json` under `timing`.
+- Price drops from the other feeds: every deal a feed posts is remembered by product
+  (`pricehist_state.json`, 30 days). If the same product later posts at 50%+ under its
+  30-day low, or at a likely decimal slip, it's also posted to #price-errors.
+  Tune it under `history` in `deals_config.json`.
 
 - Secret `PRICE_ERRORS_WEBHOOK_URL`: the #price-errors channel webhook (required).
 - Secret `PRICE_ERRORS_ROLE_ID`: optional role to ping when a post has 25+ thumbs.
@@ -82,3 +94,14 @@ price mistake, pricing error or glitch, and posts them to #price-errors.
   list of words to skip (e.g. `"steam"` to drop video-game codes).
 - `deals_state.json`: remembers what was posted so nothing repeats.
 - Test without posting: `python3 deals.py --dry-run`
+
+## Watchlists (/watch)
+
+Members build a personal watchlist of up to 10 items with a max price:
+`/watch add item: rtx 5080 max_price: 1100` (optional: `category`, `store`, `new_only`),
+`/watch list`, `/watch remove number: 2`, `/watch pause` (pauses or resumes all), `/watch clear`.
+When any feed posts a match, price errors included, the bot DMs them with
+"Matched your watch: …". If their DMs are closed it uses a private thread in #settings instead
+(or the channel in the worker variable `WATCH_THREAD_CHANNEL`). Premium only, like /alerts.
+After pasting a new `stock_worker.js` into Cloudflare, open `https://<worker>.workers.dev/setup`
+once so Discord shows the /watch command.

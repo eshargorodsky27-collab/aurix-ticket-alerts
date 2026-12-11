@@ -204,12 +204,44 @@ def bot_post(channel_id, embed, feed=None, item=None, users=None):
     return ok
 
 
+def _post_price_error(feed, it, low, pct, why):
+    """A posted deal is far below its own 30-day low: post it to #price-errors now."""
+    hook = os.environ.get("PRICE_ERRORS_WEBHOOK_URL")
+    if not hook:
+        return False
+    price = float(it["price"])
+    title = re.sub(r"^\W+\s*", "", str(it.get("title") or "Item"))
+    fields = [{"name": "Price", "value": f"${price:,.2f}", "inline": True},
+              {"name": "30-day low", "value": f"${low:,.2f}", "inline": True},
+              {"name": "Below that", "value": f"{pct}%", "inline": True}]
+    if it.get("extra"):
+        fields.append({"name": "Store", "value": str(it["extra"])[:100], "inline": True})
+    fields.append({"name": "Why it flagged", "value": why[:200], "inline": False})
+    embed = {"title": ("🚨 " + title)[:256], "url": it.get("url") or None, "color": 0xE53935, "fields": fields,
+             "description": "Priced far below anything Aurix has seen for this item in 30 days.",
+             "footer": {"text": "Order fast, use a card (not gift card/store credit), don't contact support, and expect some to cancel. Guide: #guides"}}
+    if it.get("image"):
+        embed["thumbnail"] = {"url": it["image"]}
+    users = pings_for("errors", [{"title": title, "text": it.get("text") or title, "price": price}])[0]
+    ok = post_webhook(hook, embed, "Aurix Price Errors", users=users)
+    if ok:
+        print(f"[info] price error from {feed} history: {title[:80]} ${price} vs 30-day low ${low}")
+        notify("price-errors", [{**it, "title": title, "pct": pct, "color": 0xE53935}])
+    return ok
+
+
 def notify(feed, items):
-    """Send new deals to the Aurix bot, which DMs members whose /alerts match.
+    """Send new deals to the Aurix bot, which DMs members whose /alerts or /watch match.
     items: dicts with title, url, price, pct, text (searchable), image, extra, color.
+    Also records each item's price so a later price far below it is caught as a price error.
     Never raises: personal alerts are a bonus, the channel post already went out."""
-    token = os.environ.get("APIFY_TOKEN")
     items = [i for i in items if i.get("title")]
+    try:
+        from price_history import observe
+        observe(feed, items, post=lambda it, low, pct, why: _post_price_error(feed, it, low, pct, why))
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] price history ({feed}): {e}")
+    token = os.environ.get("APIFY_TOKEN")
     if not token or not items:
         return
     key = hashlib.sha256(("aurix:" + token).encode()).hexdigest()[:24]

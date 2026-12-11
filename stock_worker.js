@@ -11,7 +11,9 @@
 //   APIFY_TOKEN          secret     (Apify -> Settings -> API & Integrations)
 //
 //   SUBS                 KV namespace binding (Worker -> Settings -> Bindings -> KV) for /alerts
-//   PREMIUM_ROLE_NAME    optional plain text, default "Premium": who may use /alerts
+//   PREMIUM_ROLE_NAME    optional plain text, default "Premium": who may use /alerts and /watch
+//   WATCH_THREAD_CHANNEL optional plain text: channel for private watchlist threads when a member's
+//                        DMs are closed (default #settings)
 //
 // /alerts lets each member pick what they want (flights from EWR, amazon "airpods"
 // under $150, ...). The deal feeds POST every new deal to /notify and the Worker
@@ -73,6 +75,34 @@ const AIRPORTS = {
   STL: ["st. louis", "st louis", "stl"], MSY: ["new orleans", "msy"], HNL: ["honolulu", "hnl"], SAT: ["san antonio"],
 };
 
+// /watch: a personal watchlist. Each member names an item and the most they'd pay; when any
+// feed posts a match (price errors included) the bot DMs them the moment it posts, with a line
+// saying which watch it matched. If their DMs are closed it uses a private thread instead.
+// KV "watch" = { userId: { name, dm, thread, paused, items: [{ q, max, feed, store, newOnly, at }] } }
+const MAX_WATCHES = 10;
+const WATCH_FEEDS = Object.fromEntries(Object.entries(FEEDS).filter(([k]) => k !== "any"));
+const WATCH_CMD = {
+  name: "watch",
+  description: "Your watchlist: get a DM the moment an item you want shows up at your price",
+  dm_permission: false,
+  options: [
+    { type: 1, name: "add", description: "Watch for an item, e.g. rtx 5080 under 1100", options: [
+      { type: 3, name: "item", description: "What you want, e.g. rtx 5080, pokemon 151 etb, ps5 slim. Commas = any of", required: true, max_length: 80 },
+      { type: 10, name: "max_price", description: "The most you'd pay ($)", required: false, min_value: 1, max_value: 100000 },
+      { type: 3, name: "category", description: "Only from one feed (default: every feed)", required: false,
+        choices: Object.entries(WATCH_FEEDS).map(([value, name]) => ({ name, value })) },
+      { type: 3, name: "store", description: "Only from one store, e.g. Best Buy", required: false, max_length: 40 },
+      { type: 5, name: "new_only", description: "Skip used, refurbished and open-box listings", required: false },
+    ] },
+    { type: 1, name: "list", description: "Show your watchlist" },
+    { type: 1, name: "remove", description: "Remove one watch", options: [
+      { type: 4, name: "number", description: "Watch number from /watch list", required: true, min_value: 1, max_value: MAX_WATCHES },
+    ] },
+    { type: 1, name: "pause", description: "Pause or resume all your watches" },
+    { type: 1, name: "clear", description: "Remove every watch" },
+  ],
+};
+
 const PRICE_CMD = {
   name: "price",
   description: "What an item really sells for on eBay (last 30 days of sold listings)",
@@ -116,7 +146,7 @@ const COMMANDS = [{
       { type: 4, name: "number", description: "Number from /track list", required: true, min_value: 1 },
     ] },
   ],
-}, ALERT_CMD, PRICE_CMD, FLIP_CMD, {
+}, ALERT_CMD, WATCH_CMD, PRICE_CMD, FLIP_CMD, {
   name: "stock",
   description: "Check which stores near you have a product on the shelf",
   options: [
@@ -591,6 +621,157 @@ async function handleAlerts(interaction, env) {
   return eph("Unknown option.");
 }
 
+// ---------- /watch ----------
+async function loadWatch(env) { return (await env.SUBS.get("watch", "json")) || {}; }
+const money2 = (n) => "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+function watchLine(w) {
+  let t = `**${w.q}**`;
+  if (w.max) t += ` under ${money2(w.max)}`;
+  const extra = [w.feed ? WATCH_FEEDS[w.feed] || w.feed : "", w.store ? `at ${w.store}` : "", w.newOnly ? "new only" : ""].filter(Boolean);
+  return extra.length ? `${t} (${extra.join(", ")})` : t;
+}
+
+async function openDM(env, uid) {
+  const d = await fetch("https://discord.com/api/v10/users/@me/channels", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
+    body: JSON.stringify({ recipient_id: uid }),
+  });
+  return d.ok ? (await d.json()).id : null;
+}
+
+async function handleWatch(interaction, env) {
+  if (!env.SUBS) return eph("Watchlists aren't set up yet (the SUBS storage isn't connected). Tell an admin.");
+  const sub = interaction.data.options?.[0];
+  const opts = Object.fromEntries((sub?.options || []).map((o) => [o.name, o.value]));
+  const user = interaction.member?.user || interaction.user;
+  if (!(await isAllowed(interaction, env))) return eph("🔒 Watchlists are for **Premium** members. Grab Premium in #join-premium.");
+  const all = await loadWatch(env);
+  const mine = all[user.id] || { items: [] };
+  const save = async () => {
+    if (mine.items.length) all[user.id] = mine; else delete all[user.id];
+    await env.SUBS.put("watch", JSON.stringify(all));
+  };
+  if (sub.name === "list") {
+    if (!mine.items.length) return eph("Your watchlist is empty. Try `/watch add item: rtx 5080 max_price: 1100`.");
+    return eph(`👀 **Your watchlist** (${mine.items.length}/${MAX_WATCHES})${mine.paused ? " · ⏸️ **paused**" : ""}\n` +
+      mine.items.map((w, i) => `**${i + 1}.** ${watchLine(w)}`).join("\n") +
+      "\n\nYou get a DM the moment a match posts in any Aurix channel, price errors included. Remove one with `/watch remove number:<n>`.");
+  }
+  if (sub.name === "clear") {
+    mine.items = [];
+    await save();
+    return eph("🗑️ Your watchlist is cleared.");
+  }
+  if (sub.name === "remove") {
+    const n = Number(opts.number) - 1;
+    if (!mine.items[n]) return eph("No watch with that number. See `/watch list`.");
+    const [gone] = mine.items.splice(n, 1);
+    await save();
+    return eph(`Removed: ${watchLine(gone)}`);
+  }
+  if (sub.name === "pause") {
+    if (!mine.items.length) return eph("Your watchlist is empty, so there's nothing to pause.");
+    mine.paused = !mine.paused;
+    await save();
+    return eph(mine.paused ? "⏸️ Your watchlist is paused. Run `/watch pause` again to turn it back on." : "▶️ Your watchlist is back on.");
+  }
+  if (sub.name === "add") {
+    if (mine.items.length >= MAX_WATCHES) return eph(`You already have ${MAX_WATCHES} watches. Remove one with \`/watch remove\` first.`);
+    const q = String(opts.item || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (q.replace(/[^a-z0-9]/gi, "").length < 2) return eph("Tell me the item, e.g. `rtx 5080` or `pokemon 151 etb`.");
+    const w = { q, at: Date.now() };
+    if (opts.max_price) w.max = Math.round(Number(opts.max_price) * 100) / 100;
+    if (opts.category) w.feed = opts.category;
+    if (opts.store) w.store = String(opts.store).trim().slice(0, 40);
+    if (opts.new_only) w.newOnly = true;
+    if (mine.items.some((x) => x.q.toLowerCase() === q.toLowerCase() && x.max === w.max && x.feed === w.feed && x.store === w.store))
+      return eph("You're already watching that. See `/watch list`.");
+    if (!mine.dm) mine.dm = await openDM(env, user.id);
+    mine.items.push(w);
+    mine.name = user.username;
+    await save();
+    return eph(`✅ Watching ${watchLine(w)}.\nYou'll get a **DM** the moment a match posts${mine.paused ? " (your watchlist is paused, so run `/watch pause` to turn it on)" : ""}. ` +
+      "Keep DMs from server members on (server name → Privacy Settings); if they're off, the bot uses a private thread instead.");
+  }
+  return eph("Unknown option.");
+}
+
+const USED_RE = /\b(used|pre-?owned|refurb(ished)?|renewed|open[- ]box|for parts)\b/i;
+function watchMatches(w, feed, it) {
+  if (w.feed && w.feed !== feed) return false;
+  if (w.max && !(it.price > 0 && it.price <= w.max)) return false;
+  const text = `${it.title || ""} ${it.text || ""} ${it.extra || ""}`.toLowerCase();
+  if (w.store && !text.includes(w.store.toLowerCase())) return false;
+  if (w.newOnly && USED_RE.test(text)) return false;
+  return w.q.toLowerCase().split(",").map((t) => t.trim().split(/\s+/).filter(Boolean)).filter((t) => t.length)
+    .some((words) => words.every((wd) => text.includes(wd)));
+}
+
+// Send one watch alert: DM first; if the member's DMs are closed, a private thread in #settings
+// that only they (and staff) can see. Returns how many Discord calls it used.
+async function deliverWatch(env, uid, u, payload) {
+  const H = { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` };
+  let calls = 0;
+  if (!u.dm && !u.thread) { u.dm = await openDM(env, uid); calls++; }
+  if (u.dm) {
+    const r = await fetch(`https://discord.com/api/v10/channels/${u.dm}/messages`, { method: "POST", headers: H, body: JSON.stringify(payload) });
+    calls++;
+    if (r.ok) return { calls, ok: true };
+    if (r.status !== 403) return { calls, ok: false };
+    u.dm = null; // DMs are closed: fall back to a private thread from now on
+  }
+  const parent = env.WATCH_THREAD_CHANNEL || SETTINGS_CHANNEL;
+  if (!u.thread) {
+    const t = await fetch(`https://discord.com/api/v10/channels/${parent}/threads`, {
+      method: "POST", headers: H,
+      body: JSON.stringify({ name: `👀 ${(u.name || "member").slice(0, 60)}'s watchlist`, type: 12, invitable: false, auto_archive_duration: 10080 }),
+    });
+    calls++;
+    if (!t.ok) return { calls, ok: false };
+    u.thread = (await t.json()).id;
+    await fetch(`https://discord.com/api/v10/channels/${u.thread}/thread-members/${uid}`, { method: "PUT", headers: H });
+    calls++;
+  }
+  const r = await fetch(`https://discord.com/api/v10/channels/${u.thread}/messages`, {
+    method: "POST", headers: H,
+    body: JSON.stringify({ ...payload, content: `<@${uid}> ${payload.content}`, allowed_mentions: { users: [uid] } }),
+  });
+  calls++;
+  if (!r.ok && r.status === 404) u.thread = null; // thread was deleted: make a new one next time
+  return { calls, ok: r.ok };
+}
+
+async function notifyWatches(env, feed, items, budget) {
+  const all = await loadWatch(env);
+  let sent = 0, used = 0, changed = false;
+  for (const [uid, u] of Object.entries(all)) {
+    if (u.paused || !u.items?.length) continue;
+    const hits = [];
+    for (const it of items) {
+      const w = u.items.find((x) => watchMatches(x, feed, it));
+      if (w) hits.push([it, w]);
+    }
+    if (!hits.length) continue;
+    if (used + 4 > budget) break; // stay inside the Worker's request limit
+    const embeds = hits.slice(0, 10).map(([it, w]) => ({
+      title: String(it.title).slice(0, 250), url: it.url || undefined,
+      description: [`👀 Matched your watch: ${watchLine(w)}`,
+        [it.price ? `**$${Number(it.price).toFixed(2)}**` : "", it.pct ? `${Math.round(it.pct)}% off` : "", it.extra || ""].filter(Boolean).join(" · ")]
+        .filter(Boolean).join("\n").slice(0, 400),
+      color: it.color || 0x22c55e,
+      thumbnail: it.image ? { url: it.image } : undefined,
+      footer: { text: `Aurix · ${FEEDS[feed] || feed} · /watch list to change` },
+    }));
+    const before = `${u.dm}|${u.thread}`;
+    const r = await deliverWatch(env, uid, u, { content: `👀 **Watchlist match${hits.length > 1 ? "es" : ""}**`, embeds });
+    used += r.calls;
+    if (r.ok) sent++;
+    if (`${u.dm}|${u.thread}` !== before) changed = true;
+  }
+  if (changed) await env.SUBS.put("watch", JSON.stringify(all));
+  return { sent, used };
+}
+
 function terms(a) {
   if (!a.match) return [];
   return a.match.split(",").map((t) => t.trim()).filter(Boolean).map((t) => {
@@ -614,6 +795,8 @@ async function notify(request, env) {
   if (request.headers.get("X-Aurix-Key") !== (await callbackKey(env))) return new Response("forbidden", { status: 403 });
   if (!env.SUBS) return json({ sent: 0, note: "no SUBS binding" });
   const { feed, items = [] } = await request.json();
+  // watchlists go first: they're the members' own picks and price errors are time-critical
+  const w = await notifyWatches(env, feed, items, 30).catch((e) => { console.log("watch error", e && e.stack); return { sent: 0, used: 0 }; });
   await logRecap(env, feed, items).catch(() => {});
   const subs = await loadSubs(env);
   let sent = 0;
@@ -629,14 +812,14 @@ async function notify(request, env) {
       thumbnail: it.image ? { url: it.image } : undefined,
       footer: { text: `Aurix · ${FEEDS[feed] || feed} · /alerts list to change` },
     }));
-    if (sent >= 40) break; // stay inside the Worker's request limit
+    if (sent + w.used >= 40) break; // stay inside the Worker's request limit
     const r = await fetch(`https://discord.com/api/v10/channels/${u.dm}/messages`, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
       body: JSON.stringify({ content: `🔔 **${hits.length} new match${hits.length > 1 ? "es" : ""}** for your alerts`, embeds }),
     });
     if (r.ok) sent++;
   }
-  return json({ sent });
+  return json({ sent, watch: w.sent });
 }
 
 // ---------- Local flips: per-member area + filters (buttons on a pinned panel) ----------
@@ -1589,7 +1772,7 @@ export default {
         headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` },
         body: JSON.stringify(COMMANDS),
       });
-      return new Response(r.ok ? "/stock, /price, /flip, /track and /alerts registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
+      return new Response(r.ok ? "/stock, /price, /flip, /track, /alerts and /watch registered. You can close this tab." : `Discord said ${r.status}`, { status: r.ok ? 200 : 500 });
     }
     if (request.method === "POST" && url.pathname === "/price-done") {
       return finishPrice(url, request, env);
@@ -1767,6 +1950,9 @@ export default {
     }
     if (interaction.type === 2 && interaction.data.name === "alerts") {
       return handleAlerts(interaction, env);
+    }
+    if (interaction.type === 2 && interaction.data.name === "watch") {
+      return handleWatch(interaction, env);
     }
     if (interaction.type === 2 && (interaction.data.name === "price" || interaction.data.name === "flip")) {
       ctx.waitUntil(startPrice(interaction, env, url.origin));
