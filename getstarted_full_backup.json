@@ -1,0 +1,28 @@
+{
+  "guides": [
+    {
+      "key": "welcome",
+      "title": "👋 Welcome to Aurix",
+      "color": 1994723,
+      "description": "Aurix watches deals, drops and flips all day and pings you for the ones you actually care about.\n\n**Get set up in 2 minutes**\n1. Go to <#1579863020547604633> and add your ZIP and what you want pings for\n2. Choose pings in the channel or straight to your DMs (and set quiet hours so it doesn't buzz at night)\n3. Read <#1579754298231750756>, starting with **Flipping 101**\n\nNot Premium yet? Check out <#1580048787605299361> to see what you're missing, then join in <#1579512904179519678>."
+    },
+    {
+      "key": "premium",
+      "title": "💎 Everything in Premium",
+      "color": 3718648,
+      "description": "**🔥 Deals online**\n<#1579211545823543489> items priced way too low by mistake, with the odds it gets cancelled\n<#1580048750330511450> sets on sale, next to the normal LEGO price so you see the real discount\n<#1579582722035290112> · <#1579582660232224838> · <#1579582678913655036>\n<#1580048703723671653> free samples and $0 finds\n<#1579576420512833626> cheap fares from your home airports\n<#1579181321585037352> · <#1579181335333830736> · <#1579181350294917310> · <#1579181609503031446> the biggest drops of the day\n\n**📍 Near you**\n<#1579572954281414666> Home Depot and Target clearance, including penny items\n<#1579573014003978293> Best Buy, Target, GameStop and Home Depot restocks\n<#1579582610253021276> Pokémon restocks at stores close to you\n\n**🎟️ Tickets**\n<#1579184623118983249> + <#1579184638298030200> presales with the code, face value and a flip score, plus a reminder 30 minutes before\n\n**🏈 Sports and crypto**\n<#1579181380338712636> + <#1579181396361224212> (read <#1579181365537145052> first) · <#1579181231097126955>\n\n**🤝 Community**\n<#1579181474303705139> · <#1579181490657300510> (best deals of the week every Sunday) · members-only <#1579181575931953162>"
+    },
+    {
+      "key": "tools",
+      "title": "🛠️ Tools you can use anywhere",
+      "color": 2278750,
+      "description": "Type these in any channel. Only you see the answer.\n\n**/flip** Found something? Check it before you buy.\n`/flip item: PS5 Slim price: 300`\nYou get what it sells for on eBay and your profit after fees and shipping.\n\n**/price** What something really sells for, used or new.\n`/price item: Switch OLED`\n\n**/stock** Which stores near you have it on the shelf.\n`/stock product: Pokemon 151 booster bundle zip: 10001`\n\n**/alerts** Get a DM the moment a deal matches what you're hunting.\n`/alerts add feed: Amazon deals match: airpods max_price: 150`"
+    },
+    {
+      "key": "plans",
+      "title": "💳 Plans",
+      "color": 16096779,
+      "description": "**Monthly** $40 · **Yearly** $400 (2 months free) · **Lifetime** $699 once (first 50 members)\n\n👉 **Join here: https://krypt.cc/aurix/shop**\n\nPay with card, Apple Pay, Google Pay or crypto. Link your Discord at checkout and Premium unlocks right away.\n\n💸 Every member gets a referral link that pays **40% of each card sale** they bring in, renewals included. More in <#1579191752999567552>.\n\nQuestions? Open a ticket in <#1579181561411145879>. Buying means you agree to <#1579196272655597659>."
+    }
+  ]
+}
